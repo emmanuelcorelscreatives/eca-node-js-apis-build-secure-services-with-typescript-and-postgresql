@@ -218,6 +218,67 @@ LOCAL ENVIRONMENT VALUES:
 SHIPPING_BASE_URL=http://127.0.0.1:4100
 SHIPPING_TIMEOUT_MS=750
 
-Add these settings to the existing validated configuration object as shippingBaseUrl and shippingTimeoutMs. The timeout value must be parsed and validated as a positive integer.
+Add these settings to the existing validated configuration object as
+shippingBaseUrl and shippingTimeoutMs. Keep the project's existing route mounts,
+startup and configuration checks. The earlier loadConfig(env) example does not
+export a named config object or read these two settings: loading .env alone is
+not enough to make the buildApp example work. Merge the following loader into
+the existing configuration boundary and expose its result through the existing
+startup wiring, without deleting earlier settings.
+
+For a shipping-only practice directory (separate from an existing service),
+use the following as src/config.ts. The final export is for that isolated
+exercise; integrate the function rather than using that export as a replacement
+configuration in an existing service.
+
+FILE: src/config.ts (shipping-only exercise)
+
+export function loadShippingConfig(env: Record<string, string | undefined>) {
+  const rawBaseUrl = env.SHIPPING_BASE_URL?.trim();
+  const rawTimeout = env.SHIPPING_TIMEOUT_MS?.trim();
+  if (!rawBaseUrl) throw new Error('SHIPPING_BASE_URL is required');
+
+  const url = URL.parse(rawBaseUrl);
+  if (!url || !['http:', 'https:'].includes(url.protocol) ||
+      !url.hostname || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('SHIPPING_BASE_URL must be an HTTP(S) origin without credentials');
+  }
+
+  const shippingTimeoutMs = Number(rawTimeout);
+  if (!rawTimeout || !/^\d+$/.test(rawTimeout) ||
+      !Number.isSafeInteger(shippingTimeoutMs) ||
+      shippingTimeoutMs < 1 || shippingTimeoutMs > 2_147_483_647) {
+    throw new Error('SHIPPING_TIMEOUT_MS must be a whole number from 1 to 2147483647');
+  }
+  return { shippingBaseUrl: url.origin, shippingTimeoutMs };
+}
+
+export const config = loadShippingConfig(process.env);
+
+Standalone setup (Node.js 24, existing project-approved Fastify, Zod and tsx
+available locally): save the FILE blocks at their indicated paths in the
+shipping-only project. Use package.json with type set to module. In its .env,
+use the two exercise values above. Do not overwrite the order service's .env.
+This standalone lab needs neither PostgreSQL nor the companion's fixture JWTs.
+Add the provided demo:shipping-stall script and the following standalone dev
+script to that project's existing scripts object:
+
+"dev": "node --env-file=.env --import tsx src/server.ts"
+
+FILE: src/server.ts (shipping-only exercise)
+
+import { buildApp } from './app.js';
+
+await buildApp().listen({ host: '127.0.0.1', port: 3000 });
+
+For an integrated service, keep its documented listener/dev command instead of
+adding a second listener; ensure it loads the settings before buildApp runs.
+Expect startup to reject missing, malformed or out-of-range shipping settings
+before any request. With the exact exercise settings, use the separate
+command handout to distinguish a received-but-stalled POST (504) from a stopped
+dependency (502). A missing route, config error, or an HTTP-less client failure
+is not either expected dependency response. The optional no-listener
+Fastify/PGlite companion does not have this shipping route.
 
 Verified course plan date: 2026-11-03
