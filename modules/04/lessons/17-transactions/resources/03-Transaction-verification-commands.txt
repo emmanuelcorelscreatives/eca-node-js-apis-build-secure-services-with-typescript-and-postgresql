@@ -1,0 +1,35 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 17: Transactions
+Resource: Transaction verification commands
+Purpose: Commands for running both transaction paths and checking the expected database effects.
+
+Run the committed write:
+
+npm run demo:transaction -- success
+
+Expected verification fields:
+
+{
+  "mode": "success",
+  "writeFailed": false,
+  "databaseCode": null,
+  "orderDelta": 1,
+  "itemDelta": 2
+}
+
+Run the controlled item-write failure:
+
+npm run demo:transaction -- failure
+
+Expected verification fields when quantity zero violates the existing positive-quantity check:
+
+{
+  "mode": "failure",
+  "writeFailed": true,
+  "databaseCode": "23514",
+  "orderDelta": 0,
+  "itemDelta": 0
+}
+
+If the project uses a different package runner, invoke the same TypeScript file through the project's documented development runner while preserving the final "success" or "failure" argument.
+
+Verified course plan date: 2026-11-03

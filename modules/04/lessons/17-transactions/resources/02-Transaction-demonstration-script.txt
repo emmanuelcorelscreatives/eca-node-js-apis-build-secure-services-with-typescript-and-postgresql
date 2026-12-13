@@ -1,0 +1,168 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 17: Transactions
+Resource: Transaction demonstration script
+Purpose: Runs a successful two-item order and a controlled item constraint failure, then verifies the resulting database count differences.
+
+// src/scripts/transaction-demo.ts
+import 'dotenv/config';
+import { pool } from '../db/pool.js';
+import { OrderRepository } from '../orders/order-repository.js';
+
+type Mode = 'success' | 'failure';
+
+type CountRow = {
+  order_count: string;
+  item_count: string;
+};
+
+async function loadExistingRows(): Promise<{
+  customerId: string;
+  productIds: [string, string];
+}> {
+  const customerResult = await pool.query<{ id: string }>(
+    `SELECT id
+     FROM customers
+     ORDER BY id
+     LIMIT 1`,
+  );
+
+  const productResult = await pool.query<{ id: string }>(
+    `SELECT id
+     FROM products
+     ORDER BY id
+     LIMIT 2`,
+  );
+
+  const customer = customerResult.rows[0];
+  const firstProduct = productResult.rows[0];
+  const secondProduct = productResult.rows[1];
+
+  if (!customer || !firstProduct || !secondProduct) {
+    throw new Error(
+      'The transaction demonstration requires one customer and two products',
+    );
+  }
+
+  return {
+    customerId: customer.id,
+    productIds: [firstProduct.id, secondProduct.id],
+  };
+}
+
+async function readCounts(customerId: string): Promise<{
+  orders: number;
+  items: number;
+}> {
+  const result = await pool.query<CountRow>(
+    `SELECT
+       COUNT(DISTINCT o.id)::text AS order_count,
+       COUNT(oi.id)::text AS item_count
+     FROM orders o
+     LEFT JOIN order_items oi ON oi.order_id = o.id
+     WHERE o.customer_id = $1`,
+    [customerId],
+  );
+
+  const row = result.rows[0];
+
+  if (!row) {
+    throw new Error('Count query returned no row');
+  }
+
+  return {
+    orders: Number(row.order_count),
+    items: Number(row.item_count),
+  };
+}
+
+function readMode(): Mode {
+  const mode = process.argv[2];
+
+  if (mode !== 'success' && mode !== 'failure') {
+    throw new Error(
+      'Run with either "success" or "failure" as the final argument',
+    );
+  }
+
+  return mode;
+}
+
+async function main(): Promise<void> {
+  const mode = readMode();
+  const repository = new OrderRepository(pool);
+  const { customerId, productIds } = await loadExistingRows();
+  const before = await readCounts(customerId);
+
+  let writeFailed = false;
+  let databaseCode: string | null = null;
+
+  try {
+    await repository.create({
+      customerId,
+      items: [
+        {
+          productId: productIds[0],
+          quantity: 1,
+          unitPriceCents: 2400,
+        },
+        {
+          productId: productIds[1],
+          quantity: mode === 'failure' ? 0 : 2,
+          unitPriceCents: 1350,
+        },
+      ],
+    });
+  } catch (error) {
+    writeFailed = true;
+
+    if (typeof error === 'object' && error !== null && 'code' in error) {
+      databaseCode = String((error as { code: unknown }).code);
+    }
+  }
+
+  const after = await readCounts(customerId);
+  const orderDelta = after.orders - before.orders;
+  const itemDelta = after.items - before.items;
+
+  console.log(
+    JSON.stringify(
+      {
+        mode,
+        writeFailed,
+        databaseCode,
+        orderDelta,
+        itemDelta,
+      },
+      null,
+      2,
+    ),
+  );
+
+  const successIsCorrect =
+    mode === 'success' &&
+    !writeFailed &&
+    orderDelta === 1 &&
+    itemDelta === 2;
+
+  const rollbackIsCorrect =
+    mode === 'failure' &&
+    writeFailed &&
+    databaseCode === '23514' &&
+    orderDelta === 0 &&
+    itemDelta === 0;
+
+  if (!successIsCorrect && !rollbackIsCorrect) {
+    process.exitCode = 1;
+  }
+}
+
+try {
+  await main();
+} finally {
+  await pool.end();
+}
+
+// Add this entry under "scripts" in package.json:
+// "demo:transaction": "tsx src/scripts/transaction-demo.ts"
+
+
+Verified course plan date: 2026-11-03

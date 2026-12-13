@@ -1,0 +1,7 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 5: First endpoint
+Resource: Implementation references
+Purpose: Official documentation for the framework and tools used in the example.
+
+Fastify documents typed route replies and their generic Reply property. ([fastify.dev](https://fastify.dev/docs/latest/Reference/TypeScript/?utm_source=openai)) Fastify documents separate setErrorHandler and setNotFoundHandler behavior. ([fastify.dev](https://fastify.dev/docs/latest/Reference/Server/?utm_source=openai)) Its error documentation explains why an unexpected error’s message needs deliberate handling before it reaches a client. ([fastify.dev](https://fastify.dev/docs/latest/Reference/Errors/?utm_source=openai)) Fastify documents inject for simulated requests. ([fastify.dev](https://fastify.dev/docs/latest/Reference/Server/?utm_source=openai)) The tsx project documents running TypeScript files, while TypeScript documents checking named files with tsc options. ([github.com](https://github.com/privatenumber/tsx/blob/master/docs/getting-started.md?utm_source=openai))
+
+Verified course plan date: 2026-11-03

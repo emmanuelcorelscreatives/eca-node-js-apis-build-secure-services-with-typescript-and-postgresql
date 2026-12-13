@@ -1,0 +1,23 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 5: First endpoint
+Resource: Run and inspect commands
+Purpose: Set up the working directory, check the types, run the server, and inspect its responses.
+
+mkdir first-endpoint
+cd first-endpoint
+npm init -y
+npm pkg set type=module
+npm install fastify
+npm install -D typescript tsx @types/node
+
+After creating health.ts, run.ts, and error-demo.ts:
+npx tsc --noEmit --strict --module nodenext --target es2022 health.ts run.ts error-demo.ts
+npx tsx run.ts
+
+In another terminal:
+curl -i http://127.0.0.1:3000/health
+curl -i http://127.0.0.1:3000/does-not-exist
+npx tsx error-demo.ts
+
+In PowerShell, use curl.exe instead of curl.
+
+Verified course plan date: 2026-11-03

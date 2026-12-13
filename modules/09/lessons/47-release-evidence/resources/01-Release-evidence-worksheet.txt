@@ -1,0 +1,42 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 47: Release evidence
+Resource: Release evidence worksheet
+Purpose: Record the exact links between a delivered version, source commit, verification runs, and artifact.
+
+Copy this worksheet for one delivered version. Replace each blank with an observed value; use 'not applicable' only when the item genuinely does not apply.
+
+Delivered release tag or version: ______
+Release address: ______
+Tag resolved to full source commit: ______
+
+Verification run address: ______
+Run attempt: ______
+Run head commit: ______
+Completed status and conclusion: ______
+Checks inspected and their actual outcomes: ______
+Test report or job-step location: ______
+
+Build or publication run address, if different: ______
+Build or publication run head commit: ______
+Published artifact name and download address, or registry image digest: ______
+Published artifact digest, if available: ______
+How the publication run connects to that exact artifact: ______
+
+For a live deployment:
+Environment: ______
+Deployment record address or identifier: ______
+Deployed commit, version, or image digest: ______
+
+Independence and artifact identity checks:
+- A release tag/commit is not a test run. Compare the complete commit hashes,
+  workflow/job names and run attempt; selected steps must actually run and pass.
+- A passing test run is not proof that it built the delivered asset. Retain the
+  exact build/run-to-asset link and matching digest of the same artifact type.
+  A CI artifact ZIP, release tarball and registry image are distinct bytes.
+- A Git archive or retained offline check is a local submission record only.
+  Mark absent publication/run/artifact/deployment links NOT VERIFIED or NOT
+  APPLICABLE with reason. Do not fill them with local hashes or a prior candidate.
+
+Final comparison: The tag, relevant run commits, delivered artifact, and deployed version agree where they must: ______
+Any unresolved difference or missing link: ______
+
+Verified course plan date: 2026-11-03

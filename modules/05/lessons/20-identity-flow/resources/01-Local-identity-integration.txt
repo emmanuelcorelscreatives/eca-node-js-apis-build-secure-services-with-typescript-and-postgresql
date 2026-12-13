@@ -1,0 +1,65 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 20: Identity flow
+Resource: Local identity integration
+Purpose: Reproduce the Keycloak-to-Express identity path and record the local access requirements.
+
+Prerequisites: the existing TypeScript Express service, its startup configuration validation and JSON error contract, Docker, and Postman desktop. The example API URL assumes the existing service listens on port 3000; use its actual port if different. Run Keycloak locally with: docker run --name orders-keycloak -p 127.0.0.1:8080:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin quay.io/keycloak/keycloak:26.8.1 start-dev. This command uses the documentation's throwaway admin credentials for a loopback-only development instance. In its administration console, create realm orders-dev; user order-tester with a locally chosen password and Temporary off; public OpenID Connect client orders-postman with Standard flow enabled, client authentication off, PKCE method S256, and exact valid redirect URI https://oauth.pstmn.io/v1/browser-callback. In that client's dedicated scope, add an Audience mapper with Included Custom Audience orders-api and Add to access token enabled. Inspect http://localhost:8080/realms/orders-dev/.well-known/openid-configuration. Install: npm install jose@6.2.12. Add OIDC_ISSUER=http://localhost:8080/realms/orders-dev and OIDC_AUDIENCE=orders-api to the existing startup-validated environment settings. Use the following middleware in src/auth/requireIdentity.ts, adapting only its configuration import and the unauthorized response body to the existing service contract:
+
+import type { Request, Response, NextFunction } from 'express';
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+
+const issuer = process.env.OIDC_ISSUER;
+const audience = process.env.OIDC_AUDIENCE;
+if (!issuer || !audience) throw new Error('Missing identity settings');
+const keys = createRemoteJWKSet(
+  new URL(`${issuer}/protocol/openid-connect/certs`)
+);
+
+function unauthorized(res: Response): void {
+  res.status(401).json({ error: 'unauthorized' });
+}
+
+export async function requireIdentity(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const header = req.get('Authorization');
+  const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(header ?? '');
+  if (!match || match[1].length > 8192) {
+    unauthorized(res);
+    return;
+  }
+
+  try {
+    const { payload } = await jwtVerify(match[1], keys, {
+      issuer,
+      audience,
+      algorithms: ['RS256'],
+      requiredClaims: ['exp']
+    });
+    if (typeof payload.sub !== 'string' || !payload.sub) {
+      unauthorized(res);
+      return;
+    }
+    res.locals.identity = { subject: payload.sub };
+    next();
+  } catch (error) {
+    if (error instanceof errors.JWKSTimeout || !(error instanceof errors.JOSEError)) {
+      next(error);
+      return;
+    }
+    unauthorized(res);
+  }
+}
+
+If your existing error contract uses another non-revealing unauthorized body, use that body in unauthorized(). The trusted issuer is configured at startup, never taken from a token. Configure issuer and public-key URLs for the same reachable Keycloak realm. Add this probe before the existing error handler in the Express application:
+
+import { requireIdentity } from './auth/requireIdentity.js';
+app.get('/identity', requireIdentity, (_req, res) => {
+  const identity = res.locals.identity as { subject: string };
+  res.json({ subject: identity.subject });
+});
+
+Adjust the import extension to the project's existing TypeScript module convention. In Postman, send GET http://localhost:3000/identity without authorization and inspect the unauthorized response. Then choose Authorization > OAuth 2.0 > Authorization Code (With PKCE), enable Authorize using browser, set Callback URL to https://oauth.pstmn.io/v1/browser-callback, Auth URL to http://localhost:8080/realms/orders-dev/protocol/openid-connect/auth, Access Token URL to http://localhost:8080/realms/orders-dev/protocol/openid-connect/token, Client ID to orders-postman, Scope to openid, and Code Challenge Method to SHA-256. Request a token, sign in as order-tester, select Use Token, and resend. Check for a response containing a subject string, then repeat with No Auth and check for unauthorized. Record locally: Keycloak image 26.8.1; realm orders-dev; client orders-postman; callback URL; issuer; audience orders-api; jose 6.2.12; your service's documented development command and actual listening port. Do not include passwords or token values in that setup record.
+
+Verified course plan date: 2026-11-03

@@ -1,0 +1,35 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 34: Contract tests
+Resource: Run order contract tests in Bash
+Purpose: Supply a seeded test order and two distinct valid test identities to the test process without storing credential values in source.
+
+# This external HTTP example uses the supplied illustrative OpenAPI contract,
+# including JSON error.code NOT_FOUND for the cross-owner 404. It does not
+# target the no-listener Fastify companion or its problem+json envelope.
+# Start the API against controlled test data in a separate terminal,
+# using the development command documented for your service.
+# Require the already installed, locked Vitest in the authorized target checkout.
+# Do not install/fetch packages or start services from this handout. Stop on a gap.
+# First prove both credentials are valid for distinct subjects and confirm each
+# can read its own fixture; see modules/07/TESTING-GUIDE.md in the course repo.
+
+export API_BASE_URL='http://127.0.0.1:3000'
+# Replace the address above if your test service listens elsewhere.
+read -r -p 'Seeded order ID: ' TEST_ORDER_ID
+export TEST_ORDER_ID
+read -r -s -p 'Owner test token: ' TEST_OWNER_TOKEN; printf '\n'
+export TEST_OWNER_TOKEN
+read -r -s -p 'Different user test token: ' TEST_OTHER_TOKEN; printf '\n'
+export TEST_OTHER_TOKEN
+
+# Use the installed runner only; preserve failure status after clearing tokens.
+status=0
+if [ -f node_modules/vitest/vitest.mjs ]; then
+  node node_modules/vitest/vitest.mjs run tests/contract/orders.contract.test.ts || status=$?
+else
+  printf 'NOT RUN: local locked Vitest is missing\n' >&2
+  status=1
+fi
+unset TEST_OWNER_TOKEN TEST_OTHER_TOKEN
+(exit "$status")
+
+Verified course plan date: 2026-11-03

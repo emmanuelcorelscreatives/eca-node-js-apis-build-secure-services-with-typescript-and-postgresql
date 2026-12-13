@@ -1,0 +1,42 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 35: Dependency review
+Resource: Dependency and input-path review worksheet
+Purpose: Record a reproducible package or input-path finding and a specific disposition.
+
+Project and revision: ______
+Review date and owner: ______
+
+Package review
+Direct package or installed transitive package: ______
+Installed version and dependency chain: ______
+Advisory and affected behavior, if reported: ______
+Production use, build use, or both: ______
+Relevant input or operation that could reach the affected behavior: ______
+Evidence inspected: ______
+Disposition: targeted update / investigate further / accept with stated reason
+Owner, review date, and evidence needed to close: ______
+
+Input-path review
+Route or entry point: ______
+Caller-controlled value: ______
+Parsing or runtime checks encountered: ______
+Application-logic steps: ______
+Final database, external-request, file, or logging operation: ______
+Control at the final operation: ______
+Plausible consequence and evidence: ______
+Disposition, owner, and closure evidence: ______
+
+Illustrative completed input-path entry
+Entry point: order-listing query parameter sort.
+Value and flow: request.query.sort becomes a string and is interpolated into ORDER BY ${sort} before pool.query receives the SQL text.
+Finding: caller input influences query structure.
+Disposition: change required. Select sort expressions from application-owned supported choices; continue binding data values.
+Closure evidence: review the changed query construction and confirm that an unsupported sort choice cannot reach ORDER BY.
+This is a written illustrative source-to-use trace, not an attached runnable
+route or a finding asserted about your project. Do not implement or run the
+unsafe query. Trace the actual route, validator and fixed parameterized query
+in your own checkout and record any genuine gap without attempting exploitation.
+For offline review, installed manifests and lockfiles identify package versions,
+but fresh advisory status is NOT CHECKED; do not replay a historical npm audit
+as a current report or run audit/network/update commands for this exercise.
+
+Verified course plan date: 2026-11-03

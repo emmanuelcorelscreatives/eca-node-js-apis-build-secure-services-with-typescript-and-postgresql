@@ -1,0 +1,30 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 37: Challenge and review: Testing and security review
+Resource: Failed-write assertion pattern
+Purpose: Adapt the demonstrated database-state comparison to the existing PostgreSQL integration test.
+
+Inside the existing failed-item-write test, use its isolated customerId and test database connection. Before sending the existing request:
+
+const beforeResult = await pool.query(
+  'SELECT COUNT(*)::int AS count FROM orders WHERE customer_id = $1',
+  [customerId],
+);
+const beforeCount = beforeResult.rows[0].count;
+
+Keep the established failure injection, request, and contract error-response assertions. After the request finishes:
+
+const afterResult = await pool.query(
+  'SELECT COUNT(*)::int AS count FROM orders WHERE customer_id = $1',
+  [customerId],
+);
+const afterCount = afterResult.rows[0].count;
+expect(afterCount).toBe(beforeCount);
+
+Use the real test connection and table and column names in your project. Ensure no concurrent test writes orders for this customer. These lines strengthen an existing test; by themselves, they do not create the
+failure fixture or test the transaction. Equal counts can hide deletion or
+replacement: retain ordered customer-scoped order IDs and expected item rows
+before/after as well. Use the actual schema and completed request boundary.
+Lesson 36 uses owner_id, not customer_id, and does not expose a write endpoint;
+do not paste this query into that template unchanged. A direct repository
+exception checks rollback but cannot supply an HTTP error-response assertion.
+
+Verified course plan date: 2026-11-03

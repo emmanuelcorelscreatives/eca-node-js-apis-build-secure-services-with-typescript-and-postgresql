@@ -1,0 +1,58 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 44: Documentation
+Resource: docs/endpoints.md reference example
+Purpose: Copyable request documentation for a clearly identified reference contract, to reconcile with the actual published API contract.
+
+# Order endpoint examples
+
+These commands describe a reference order-service contract. Before publishing them for another service, match every route, header, query parameter, request field, and status to that service's checked-in contract.
+
+Base address for this local example: `http://localhost:3000`. Change the address if the configured `PORT` differs. This is an external-service template, not a command for the no-listener companion. Protected requests require a development bearer token accepted by the service for its configured issuer and audience. Obtain it through the configured identity flow. Make it available in your shell as `ACCESS_TOKEN` using your team's secret-safe local method; never put the token value in this document or in a committed file. Use credentials authorized for the customer data in your request.
+
+The sample customer and product identifiers below are placeholders for existing development records, not seeded data promised by this guide. Replace them with values available in your environment.
+
+## List orders
+
+`GET /orders` with `limit=10` requests at most ten results in this reference contract. Its successful response status is `200`. Consult the checked-in response schema for the exact collection fields and pagination value.
+
+```sh
+curl -i -H "Authorization: Bearer ${ACCESS_TOKEN}" "http://localhost:3000/orders?limit=10"
+```
+
+Use only filters documented by your service's contract. If its page-size name or supported range differs, change the command to match.
+
+## Create an order
+
+`POST /orders` accepts the JSON fields shown in this reference contract. Replace `550e8400-e29b-41d4-a716-446655440000` and `SKU-100` with available, authorized development records. The literal key below illustrates the format, not a reusable default. Generate
+one fresh key in the format accepted by your target for a new create; substitute
+it in the command and keep that exact key and payload for the duplicate check.
+If your implementation follows lesson 24, the authenticated subject determines
+the stored customer. Do not treat the example customerId as authorization.
+Where the actual contract takes only items, omit customerId and use the mapped
+owner; the course repo's `modules/09/examples/review-order.json` illustrates
+that items-only variant, not a seed. The documented success status is `201`; consult the checked-in response schema for the returned order fields.
+
+```sh
+curl -i -X POST "http://localhost:3000/orders" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+  -H "Idempotency-Key: 11111111-1111-4111-8111-111111111111" \
+  --data-raw '{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[{"sku":"SKU-100","quantity":2}]}'
+```
+
+The multiline command uses shell line continuations for macOS, Linux, and similar shells. In PowerShell, enter the command on one line using its native `curl.exe` executable, or use PowerShell's native request tools; keep the same address, headers, and JSON body.
+
+## Response reference
+
+| Situation in the reference contract | Status | What to consult |
+| --- | --- | --- |
+| List succeeds | `200` | Collection response schema and pagination fields. |
+| Create succeeds | `201` | Create response schema. |
+| Request is invalid | `400` | Invalid-request error entry. |
+| Credentials are missing or invalid | `401` | Authentication error entry. |
+| Signed-in caller lacks an administrative role | `403` | Administrative route authorization entry; not the owner-read result. |
+| An order is missing or not owned by the caller | `404` | Same not-found response in both cases (lessons 22 and 24). |
+| Request conflicts with current state | `409` | Conflict error entry. |
+
+Use the checked-in API contract as the authority for response bodies and for the conditions that produce these statuses. Before publishing this guide, check the commands against that contract, the configured local address, the available development records, and the required access.
+
+Verified course plan date: 2026-11-03

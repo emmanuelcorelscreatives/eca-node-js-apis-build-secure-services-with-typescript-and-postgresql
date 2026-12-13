@@ -1,0 +1,84 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 40: Graceful shutdown
+Resource: Local shutdown demonstration
+Purpose: Runnable local exercise using Node.js HTTP shutdown and the pg pool lifecycle. ([nodejs.org](https://nodejs.org/api/http.html?utm_source=openai))
+
+Save as demo/shutdown-demo.mjs in a project with pg installed. Use only the explicitly designated disposable exercise database. Supply DATABASE_URL through the project's existing environment setup; do not place its value in this file.
+
+import { createServer } from 'node:http';
+import pg from 'pg';
+
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is required');
+}
+
+const { Pool } = pg;
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+const server = createServer(async (req, res) => {
+  if (req.url !== '/slow') {
+    res.statusCode = 404;
+    res.end('not found');
+    return;
+  }
+
+  try {
+    const pending = pool.query('SELECT pg_sleep(3)');
+    console.info('slow database query submitted');
+    await pending;
+    res.statusCode = 200;
+    res.end('done');
+  } catch {
+    res.statusCode = 503;
+    res.end('unavailable');
+  }
+});
+
+let shuttingDown = false;
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.info('signal received', signal);
+
+  const deadline = setTimeout(() => {
+    console.error('shutdown deadline exceeded');
+    process.exit(1);
+  }, 15_000);
+
+  try {
+    await new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+    console.info('http drained');
+
+    await pool.end();
+    console.info('pool closed');
+    clearTimeout(deadline);
+  } catch {
+    console.error('shutdown failed');
+    process.exitCode = 1;
+    // Leave the deadline active if cleanup failed.
+  }
+}
+
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.on('SIGINT', () => { void shutdown('SIGINT'); });
+
+server.listen(3100, '127.0.0.1', () => {
+  console.info('listening on 127.0.0.1:3100; pid', process.pid);
+});
+
+Terminal 1: node demo/shutdown-demo.mjs
+Terminal 2: curl -i http://127.0.0.1:3100/slow
+Wait for “slow database query submitted” in Terminal 1 and verify the client is
+still waiting, then press Ctrl+C once in Terminal 1. If the response finished
+first, the attempt did not test draining an active request. A passing drain
+requires HTTP 200 with body done, then server-side signal received → http
+drained → pool closed and an ordinary process exit. A 503, timeout, or forced
+exit is not a successful drain. This marker shows submission to the pool, not
+server-side query completion. After sending the signal, try the curl command again in a fresh terminal. On Windows PowerShell, use curl.exe in place of curl. Observe actual output rather than relying on a prewritten result.
+
+Verified course plan date: 2026-11-03

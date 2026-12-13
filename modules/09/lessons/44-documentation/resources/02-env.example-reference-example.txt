@@ -1,0 +1,13 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 44: Documentation
+Resource: .env.example reference example
+Purpose: A non-secret inventory of settings for the reference order service.
+
+# Match these names to the settings read by the service.
+# Keep credentials and real environment values out of this shared file.
+PORT=3000
+DATABASE_URL=
+OIDC_ISSUER=
+OIDC_AUDIENCE=
+
+
+Verified course plan date: 2026-11-03

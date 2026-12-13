@@ -1,0 +1,15 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 24: Guided build: Authentication and authorization
+Resource: Permitted-path run sheet
+Purpose: A short sequence for checking the integrated guards without putting credentials in source or inventing test results.
+
+1. Obtain customer and administrator access tokens through the service's existing identity flow. Keep them in OWNER_TOKEN and ADMIN_TOKEN in your local shell; do not print, commit, or paste their values into logs or documentation.
+2. Start the service with its existing documented development command: npm run dev. Adjust the port in the commands below if the project's configured port differs.
+3. Run: curl -i -H "Authorization: Bearer $OWNER_TOKEN" http://localhost:3000/orders
+4. Use an actual authorized order ID from that response, or create an order with the existing validated payload. Store that ID in ORDER_ID. Run: curl -i -H "Authorization: Bearer $OWNER_TOKEN" http://localhost:3000/orders/$ORDER_ID
+5. Make an allowed update with the existing endpoint schema and read that same order again. Confirm only the requested authorized change occurred.
+6. Run: curl -i -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:3000/admin/orders
+7. Run: curl -i http://localhost:3000/orders
+8. Run: curl -i -H "Authorization: Bearer $OWNER_TOKEN" http://localhost:3000/admin/orders
+9. Check the service's established error contract: no credential is unauthorized; a signed-in non-admin is forbidden on the administrative route. Confirm no token value appeared in output or logs.
+
+Verified course plan date: 2026-11-03

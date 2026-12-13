@@ -1,0 +1,12 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 31: Challenge and review: Reliable request handling
+Resource: Duplicate-protection correction guide
+Purpose: Apply a database-backed correction to the existing order create path without creating duplicate order items.
+
+1. Inspect existing rows for repeated (owner_id, idempotency_key) pairs before introducing a uniqueness constraint. Resolve existing duplicates deliberately; do not silently discard orders.
+2. Ensure the schema has a stored idempotency key and a fingerprint of the validated, stable request representation. Use a versioned migration for schema changes. In a schema where orders already contains both columns, the relevant constraint is: ALTER TABLE orders ADD CONSTRAINT orders_owner_idempotency_unique UNIQUE (owner_id, idempotency_key); Account for legacy rows and existing constraints in the actual migration.
+3. Retain the existing single-client transaction for the order and all its items. Attempt the order insert with parameterized values and the targeted clause: ON CONFLICT (owner_id, idempotency_key) DO NOTHING RETURNING id. Include the service’s other required order columns in that insert.
+4. If RETURNING yields an id, insert items using the same checked-out client and commit. If it yields no row, query the stored order using both owner_id and idempotency_key. Compare its request fingerprint with the incoming fingerprint. Matching contents return that existing order using the published replay response; different contents return the published conflict response. Do not insert items in either replay branch.
+5. Roll back on any order or item write failure. Do not interpret unrelated uniqueness errors or failed item inserts as successful replays. Release the checked-out client in a finally block.
+6. Recheck with unused keys: first create changes the scoped count from zero to one; unchanged replay leaves it at one and returns the same id; changed content under the same key conflicts without a new row; a new key can create a new order; overlapping requests under one fresh key leave one order. Save the actual observed results, including any failures.
+
+Verified course plan date: 2026-11-03

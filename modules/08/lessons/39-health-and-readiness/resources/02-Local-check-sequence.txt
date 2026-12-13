@@ -1,0 +1,17 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 39: Health and readiness
+Resource: Local check sequence
+Purpose: Repeatable commands and expected distinctions for a local service whose Compose database service is named db.
+
+Run the app's documented development command in its own terminal. In this example, the app listens on localhost:3000.
+
+Start database: docker compose up -d db
+Check process: curl -i http://localhost:3000/health
+Check readiness: curl -i http://localhost:3000/ready
+Stop only database: docker compose stop db
+Repeat both curl commands; inspect each actual HTTP status and body.
+Restart database: docker compose start db
+Repeat both curl commands until the database is available.
+
+Expected distinction while the app remains responsive but the database is unavailable: /health can return 200; /ready returns 503 after its database operation fails. A Kubernetes readiness failure removes the Pod from matching Service traffic; a liveness failure can restart the container. ([kubernetes.io](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/?utm_source=openai)) Docker Compose stop and start operate on the named service container. ([docs.docker.com](https://docs.docker.com/reference/cli/docker/compose/?utm_source=openai)) On Windows PowerShell, use curl.exe -i in place of curl -i if curl does not invoke the executable.
+
+Verified course plan date: 2026-11-03

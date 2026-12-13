@@ -1,0 +1,113 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 17: Transactions
+Resource: Transactional order repository
+Purpose: Complete TypeScript reference for inserting an order and all of its items through one PostgreSQL client and transaction.
+
+// src/orders/order-repository.ts
+import type { Pool } from 'pg';
+
+export type NewOrderItem = {
+  productId: string;
+  quantity: number;
+  unitPriceCents: number;
+};
+
+export type NewOrder = {
+  customerId: string;
+  items: NewOrderItem[];
+};
+
+export type SavedOrderItem = NewOrderItem & {
+  id: string;
+};
+
+export type SavedOrder = {
+  id: string;
+  customerId: string;
+  status: 'pending';
+  items: SavedOrderItem[];
+};
+
+type OrderRow = {
+  id: string;
+  customer_id: string;
+  status: 'pending';
+};
+
+type OrderItemRow = {
+  id: string;
+  product_id: string;
+  quantity: number;
+  unit_price_cents: number;
+};
+
+export class OrderRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async create(input: NewOrder): Promise<SavedOrder> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const orderResult = await client.query<OrderRow>(
+        `INSERT INTO orders (customer_id, status)
+         VALUES ($1, 'pending')
+         RETURNING id, customer_id, status`,
+        [input.customerId],
+      );
+
+      const order = orderResult.rows[0];
+
+      if (!order) {
+        throw new Error('Order insert returned no row');
+      }
+
+      const items: SavedOrderItem[] = [];
+
+      for (const item of input.items) {
+        const itemResult = await client.query<OrderItemRow>(
+          `INSERT INTO order_items
+             (order_id, product_id, quantity, unit_price_cents)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, product_id, quantity, unit_price_cents`,
+          [
+            order.id,
+            item.productId,
+            item.quantity,
+            item.unitPriceCents,
+          ],
+        );
+
+        const row = itemResult.rows[0];
+
+        if (!row) {
+          throw new Error('Order item insert returned no row');
+        }
+
+        items.push({
+          id: row.id,
+          productId: row.product_id,
+          quantity: row.quantity,
+          unitPriceCents: row.unit_price_cents,
+        });
+      }
+
+      await client.query('COMMIT');
+
+      return {
+        id: order.id,
+        customerId: order.customer_id,
+        status: order.status,
+        items,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+
+Verified course plan date: 2026-11-03

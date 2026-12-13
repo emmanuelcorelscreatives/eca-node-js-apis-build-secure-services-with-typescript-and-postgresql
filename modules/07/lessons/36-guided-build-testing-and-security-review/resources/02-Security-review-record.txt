@@ -1,0 +1,23 @@
+Node.js APIs — Lesson 36: Defensive test review record
+
+Review the intact implementation. The saved video's temporary defect edits are
+historical demonstrations, not steps required by this worksheet.
+
+Target commit, script and dependency lock: ______
+Dedicated fixture database/container (no credentials): ______
+Owner-positive proof (same order ID, expected totalCents 250): ______
+Non-owner read (404, {code:'NOT_FOUND'}, no order fields): ______
+Verified owner predicate and bound parameter names: ______
+Transaction uses one checked-out client from BEGIN through release: ______
+Constraint selected and second item known to reach it: ______
+Expected database exception (duplicate order/SKU, 23505): ______
+Observed exception and zero parent/item rows: ______
+Arithmetic fixture (2*125 + 300 = 550), exact assertion: ______
+Focused command, actual result, skip count: ______
+Full suite command, actual result, skip count: ______
+Unresolved setup/application/test gaps: ______
+
+Keep unexecuted checks NOT RUN. This Fastify/pg template's fakeAuthenticate is
+test-only and does not verify Keycloak or an Express middleware chain. Native
+acceptance of the assembled service is a separate gate. No credentials, real
+customer payloads, deliberate protection weakening or fabricated results.

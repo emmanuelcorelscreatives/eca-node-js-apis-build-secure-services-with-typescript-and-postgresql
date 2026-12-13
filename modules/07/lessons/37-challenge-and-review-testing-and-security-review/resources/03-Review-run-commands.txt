@@ -1,0 +1,20 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 37: Challenge and review: Testing and security review
+Resource: Review run commands
+Purpose: Run the edited integration file and then the complete Vitest suite.
+
+Use only the existing locked runner in the actual integrated test checkout.
+Stop if the runner, isolated fixture or required path is missing; no installation,
+service startup or image download is part of this handout. Lesson 36's supplied
+file is test/orders.test.ts; it has read/transaction checks but no create/conflict
+HTTP route. The path below names a separate integrated suite and is not promised
+by the standalone example. Mark absent lesson-37 paths NOT RUN.
+
+Run the relevant file before and after the assertion change:
+node node_modules/vitest/vitest.mjs run tests/orders.integration.test.ts
+
+After resolving any focused-test failure, run the complete suite:
+node node_modules/vitest/vitest.mjs run
+
+Substitute your project’s existing file path or test command if different. Record only results actually observed from executed, non-skipped tests.
+
+Verified course plan date: 2026-11-03

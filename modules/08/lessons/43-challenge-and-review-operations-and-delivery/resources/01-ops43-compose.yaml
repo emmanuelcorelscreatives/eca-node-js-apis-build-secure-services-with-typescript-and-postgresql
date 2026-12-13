@@ -1,0 +1,31 @@
+name: ops43
+services:
+  api:
+    image: node:24-alpine
+    working_dir: /work
+    command: ["node", "service.mjs"]
+    volumes:
+      - ./exercise:/work:ro
+    environment:
+      REQUIRED_SETTING: configured
+      STOP_MODE: ${STOP_MODE:-normal}
+    ports:
+      - "127.0.0.1:18443:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:?Set LAB_DB_PASSWORD in your shell}
+      POSTGRES_DB: ops_review
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ops_review"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - ./exercise:/work:ro
+      - review-data:/var/lib/postgresql
+volumes:
+  review-data:

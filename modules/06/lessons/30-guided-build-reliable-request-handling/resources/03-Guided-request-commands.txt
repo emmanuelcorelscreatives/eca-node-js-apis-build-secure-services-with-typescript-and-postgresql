@@ -1,0 +1,30 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 30: Guided build: Reliable request handling
+Resource: Guided request commands
+Purpose: Send one create, a matching replay, a changed-payload conflict, and a fresh request after stopping the availability stub.
+
+Offline alternative: if you have the companion repository, open
+practice-api/STAGE30.md. Its demo:stage30 script runs the sequence below
+against an injected function and disposable embedded PostgreSQL, not this
+Express listener. Use cached dependencies and stop if offline install fails.
+The companion replays the saved creation response; an external implementation
+that reloads the order may return its current owner-visible version.
+
+These commands use a POSIX shell and the existing local authentication flow. Set TOKEN in your shell without placing its value in a command you record or share. Use the existing validated order body if it contains fields beyond this example. Apply the project's real migration command and start its documented development command first.
+
+Stage-30 policy: first create 201; matching replay 200; changed-body conflict 409; fresh key while the stub is unavailable 503; already-committed replay while the stub is stopped 200. These expectations require a valid body and the migration/integration patch; rate-limit 429 can preempt the walkthrough. Lesson 26 and the companion instead replay saved 201 responses.
+
+First request; record the returned order ID from the actual response:
+curl -i -X POST 'http://127.0.0.1:3000/orders' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: 11111111-1111-4111-8111-111111111111' --data '{"items":[{"sku":"sku-1","quantity":2}]}'
+
+Matching replay; compare its returned order ID with the first:
+curl -i -X POST 'http://127.0.0.1:3000/orders' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: 11111111-1111-4111-8111-111111111111' --data '{"items":[{"sku":"sku-1","quantity":2}]}'
+
+Same key, changed logical request; inspect the conflict response:
+curl -i -X POST 'http://127.0.0.1:3000/orders' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: 11111111-1111-4111-8111-111111111111' --data '{"items":[{"sku":"sku-1","quantity":3}]}'
+
+Stop the stub. Fresh key; inspect the service-unavailable response:
+curl -i -X POST 'http://127.0.0.1:3000/orders' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: 22222222-2222-4222-8222-222222222222' --data '{"items":[{"sku":"sku-1","quantity":2}]}'
+
+With the stub still stopped, repeat the first request once more. Its already-committed order should be loaded by the early lookup. If the existing burst policy blocks a walkthrough request, wait for its defined window rather than changing the policy to make the demonstration pass.
+
+Verified course plan date: 2026-11-03

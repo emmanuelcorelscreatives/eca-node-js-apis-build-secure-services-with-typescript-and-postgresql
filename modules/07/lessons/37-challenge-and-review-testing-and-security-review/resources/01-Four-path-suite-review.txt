@@ -1,0 +1,48 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 37: Challenge and review: Testing and security review
+Resource: Four-path suite review
+Purpose: Record the fixture, request, response assertion, state assertion, and observed result for each required path.
+
+For each path, fill in the existing test name and evidence from your project.
+
+Success
+Test: ______
+Fixture establishes: ______
+Request: ______
+Response assertion: ______
+Persisted order and item assertions: ______
+Observed result: ______
+
+Denial
+Test: ______
+Fixture establishes the owner and other customer: ______
+Proof the protected order exists: ______
+Denied request and contract response assertion: ______
+Check that response reveals no protected order details: ______
+Observed result: ______
+
+Conflict
+Test: ______
+Fixture establishes the conflicting condition: ______
+Request and contract response assertion: ______
+Assertion about the resulting order state: ______
+Observed result: ______
+
+Database failure
+Test: ______
+Fixture fails the item write after the order write begins: ______
+Error-response assertion: ______
+Before-and-after persisted-state assertion: ______
+Failure injection and database cleanup or reset: ______
+Observed result: ______
+
+Review note
+Assertion changed: ______
+Why the earlier test was insufficient: ______
+Focused command and actual result: ______
+Complete-suite command and actual result: ______
+Application correction, if one was needed: ______
+Unresolved failure or unexpected skip, if any: ______
+
+Do not describe a skipped, unrun, or failing path as verified. Keep secrets and personal payloads out of the note.
+
+Verified course plan date: 2026-11-03

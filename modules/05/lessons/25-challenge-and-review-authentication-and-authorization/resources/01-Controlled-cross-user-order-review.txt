@@ -1,0 +1,36 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 25: Challenge and review: Authentication and authorization
+Resource: Controlled cross-user order review
+Purpose: Repeatable Bash requests and a token-free evidence record for two controlled accounts.
+
+Run against a local service with two ordinary accounts and separate pending orders. This example assumes GET and PATCH at /orders/:id and a valid PATCH body of {"status":"cancelled"}; use the documented equivalents in your service. Run commands individually and stop if an owner control fails.
+
+umask 077
+EVIDENCE_DIR="$(mktemp -d)"
+ORDERS_URL="http://localhost:3000/orders"
+read -r -s -p "Account A token: " A_TOKEN; printf '\n'
+read -r -s -p "Account B token: " B_TOKEN; printf '\n'
+read -r -p "Account A order ID: " A_ORDER_ID
+read -r -p "Account B order ID: " B_ORDER_ID
+
+A_BEFORE_STATUS="$(curl -sS -o "$EVIDENCE_DIR/a-before.json" -w '%{http_code}' -H "Authorization: Bearer $A_TOKEN" "$ORDERS_URL/$A_ORDER_ID")"
+B_OWN_STATUS="$(curl -sS -o "$EVIDENCE_DIR/b-own.json" -w '%{http_code}' -H "Authorization: Bearer $B_TOKEN" "$ORDERS_URL/$B_ORDER_ID")"
+printf 'A own GET: %s\nB own GET: %s\n' "$A_BEFORE_STATUS" "$B_OWN_STATUS"
+
+B_OWN_PATCH_STATUS="$(curl -sS -X PATCH -o "$EVIDENCE_DIR/b-patch-own.json" -w '%{http_code}' -H "Authorization: Bearer $B_TOKEN" -H 'Content-Type: application/json' --data '{"status":"cancelled"}' "$ORDERS_URL/$B_ORDER_ID")"
+printf 'B own PATCH: %s\n' "$B_OWN_PATCH_STATUS"
+curl -sS -o "$EVIDENCE_DIR/b-after-own.json" -H "Authorization: Bearer $B_TOKEN" "$ORDERS_URL/$B_ORDER_ID"
+
+B_GET_STATUS="$(curl -sS -o "$EVIDENCE_DIR/b-get-a.json" -w '%{http_code}' -H "Authorization: Bearer $B_TOKEN" "$ORDERS_URL/$A_ORDER_ID")"
+B_PATCH_STATUS="$(curl -sS -X PATCH -o "$EVIDENCE_DIR/b-patch-a.json" -w '%{http_code}' -H "Authorization: Bearer $B_TOKEN" -H 'Content-Type: application/json' --data '{"status":"cancelled"}' "$ORDERS_URL/$A_ORDER_ID")"
+A_AFTER_STATUS="$(curl -sS -o "$EVIDENCE_DIR/a-after.json" -w '%{http_code}' -H "Authorization: Bearer $A_TOKEN" "$ORDERS_URL/$A_ORDER_ID")"
+printf 'B GET A: %s\nB PATCH A: %s\nA GET after: %s\n' "$B_GET_STATUS" "$B_PATCH_STATUS" "$A_AFTER_STATUS"
+
+node -e 'const fs=require("node:fs"); const before=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const after=JSON.parse(fs.readFileSync(process.argv[2],"utf8")); if(String(before.id)!==String(after.id)||before.status!==after.status){console.error("Owner order differs; investigate or reset fixture");process.exitCode=1}else{console.log("Owner order ID and status unchanged")}' "$EVIDENCE_DIR/a-before.json" "$EVIDENCE_DIR/a-after.json"
+
+printf 'actor=A method=GET path=/orders/%s status=%s\nactor=B method=GET path=/orders/%s status=%s\nactor=B method=PATCH path=/orders/%s status=%s\nactor=B method=GET path=/orders/%s status=%s\nactor=B method=PATCH path=/orders/%s status=%s\nactor=A method=GET path=/orders/%s status=%s\n' "$A_ORDER_ID" "$A_BEFORE_STATUS" "$B_ORDER_ID" "$B_OWN_STATUS" "$B_ORDER_ID" "$B_OWN_PATCH_STATUS" "$A_ORDER_ID" "$B_GET_STATUS" "$A_ORDER_ID" "$B_PATCH_STATUS" "$A_ORDER_ID" "$A_AFTER_STATUS" > "$EVIDENCE_DIR/requests.txt"
+
+Inspect the two denied response files for exposed order data. Compare their status and shape with the published contract. Retain only controlled-fixture evidence; do not copy tokens into files. After any fix, use fresh pending fixtures as needed and repeat the sequence.
+
+Source grounding: OWASP describes identifier substitution as an object-level authorization test. ([api-security.owasp.org](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/?utm_source=openai)) HTTP permits a forbidden response or a not-found response that conceals a forbidden resource. ([rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9110.html?utm_source=openai)) curl supports saving a response body separately from its printed status. ([curl.se](https://curl.se/docs/manpage.html?utm_source=openai)) Parameterized queries and an update's RETURNING result support the illustrated repository check. ([node-postgres.com](https://node-postgres.com/features/queries?utm_source=openai))
+
+Verified course plan date: 2026-11-03

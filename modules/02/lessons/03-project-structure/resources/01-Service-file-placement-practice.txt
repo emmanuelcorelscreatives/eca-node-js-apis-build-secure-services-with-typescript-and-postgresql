@@ -1,0 +1,18 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 3: Project structure
+Resource: Service file-placement practice
+Purpose: Practice assigning a change to the file that owns it.
+
+Use the example project from the lesson. For each change, choose its primary home: route, service, repository, model, app, or server.
+
+1. Change the URL segment that identifies one order.
+2. Change the rule that decides whether a pending order can be canceled.
+3. Change how an order is looked up by id.
+4. Add a property to the shared internal Order type.
+5. Connect a different repository implementation to the existing service.
+6. Change the local address on which the process listens.
+
+Answers: 1. route; 2. service; 3. repository; 4. model; 5. app; 6. server.
+
+Trace one request in your own project: request path → route function → service method → repository method → service result → route response. If a file performs a job assigned to another part, name that job and move the decision to its owner.
+
+Verified course plan date: 2026-11-03

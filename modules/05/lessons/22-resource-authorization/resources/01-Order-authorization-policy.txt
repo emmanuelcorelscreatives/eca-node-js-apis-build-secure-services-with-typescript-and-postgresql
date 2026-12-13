@@ -1,0 +1,12 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 22: Resource authorization
+Resource: Order authorization policy
+Purpose: Keep the demonstrated access rules consistent while applying them to the service’s remaining order routes.
+
+Trusted input: use the principal established by verified authentication middleware; do not accept user ID or role from the order payload, route, query string, or an unverified header.
+GET /orders/:id: require a principal; query by both order ID and principal user ID; return not found when no owned row matches.
+PATCH /orders/:id: require a principal; validate the permitted patch fields; include order ID and principal user ID in the UPDATE condition; never allow the patch to change owner_user_id; return not found when no owned row matches.
+Customer order collections and order-item operations: restrict returned or changed resources to orders owned by the trusted principal.
+GET /admin/orders/count: require a principal and a trusted admin role before querying; return forbidden to a signed-in caller without that role.
+Missing principal: unauthorized. Existing but unowned order: the same not-found response as a nonexistent order. Keep response bodies aligned with the service’s established error contract.
+
+Verified course plan date: 2026-11-03

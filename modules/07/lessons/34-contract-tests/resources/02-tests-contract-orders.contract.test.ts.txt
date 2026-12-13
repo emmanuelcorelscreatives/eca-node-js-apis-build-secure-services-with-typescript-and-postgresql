@@ -1,0 +1,67 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 34: Contract tests
+Resource: tests/contract/orders.contract.test.ts
+Purpose: Run four read-only HTTP cases against a seeded test order and compare actual responses with the illustrative published contract.
+
+import { describe, expect, it } from 'vitest';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name} before running contract tests`);
+  return value;
+}
+
+const baseUrl = required('API_BASE_URL').replace(/\/$/, '');
+const orderId = required('TEST_ORDER_ID');
+const ownerToken = required('TEST_OWNER_TOKEN');
+const otherToken = required('TEST_OTHER_TOKEN');
+
+async function getOrder(token?: string): Promise<{ status: number; body: unknown }> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token !== undefined) headers.Authorization = `Bearer ${token}`;
+
+  const url = `${baseUrl}/orders/${encodeURIComponent(orderId)}`;
+  const response = await fetch(url, { headers });
+  expect(response.headers.get('content-type')).toMatch(/^application\/json\b/i);
+  return { status: response.status, body: (await response.json()) as unknown };
+}
+
+function expectError(body: unknown, code: 'UNAUTHORIZED' | 'NOT_FOUND'): void {
+  expect(body).toEqual({
+    error: {
+      code,
+      message: expect.stringMatching(/^.+$/),
+    },
+  });
+}
+
+describe('GET /orders/{orderId} contract', () => {
+  it('returns the contracted order to its owner', async () => {
+    const { status, body } = await getOrder(ownerToken);
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      id: orderId,
+      customerId: expect.stringMatching(/^.+$/),
+      status: expect.stringMatching(/^(pending|confirmed)$/),
+    });
+  });
+
+  it('rejects a request without credentials', async () => {
+    const { status, body } = await getOrder();
+    expect(status).toBe(401);
+    expectError(body, 'UNAUTHORIZED');
+  });
+
+  it('rejects an invalid bearer token', async () => {
+    const { status, body } = await getOrder('invalid-test-token');
+    expect(status).toBe(401);
+    expectError(body, 'UNAUTHORIZED');
+  });
+
+  it('denies another authenticated user', async () => {
+    const { status, body } = await getOrder(otherToken);
+    expect(status).toBe(404);
+    expectError(body, 'NOT_FOUND');
+  });
+});
+
+Verified course plan date: 2026-11-03

@@ -1,0 +1,42 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 13: Challenge and review: Contracts and validation
+Resource: Contract review record
+Purpose: Keep the exact inputs and expected-versus-observed responses for the three demonstrated failures.
+
+Example contract slice; replace these expectations if your published contract differs.
+
+1. Request: POST /orders
+Body: {"customerId":"cust-101","items":[{"sku":"sku-42","quantity":0}]}
+Expected status: 400
+Expected body: {"error":{"code":"INVALID_REQUEST","message":"Invalid order request"}}
+Observed status: __________
+Observed body: __________
+Change made: __________
+Observed after change: __________
+
+2. Request: GET /orders?sortBy=price
+Expected status: 400
+Expected body: {"error":{"code":"UNSUPPORTED_FILTER","message":"Unsupported order filter"}}
+Observed status: __________
+Observed body: __________
+Change made: __________
+Observed after change: __________
+
+3. Request: POST /orders
+Body: {"customerId":
+Expected status: 400
+Expected body: {"error":{"code":"INVALID_REQUEST","message":"Invalid order request"}}
+Observed status: __________
+Observed body: __________
+Change made: __________
+Observed after change: __________
+
+Replay commands for a POSIX-compatible shell:
+curl -i -X POST http://127.0.0.1:3000/orders -H 'Content-Type: application/json' --data-raw '{"customerId":"cust-101","items":[{"sku":"sku-42","quantity":0}]}'
+curl -i -G --data-urlencode 'sortBy=price' http://127.0.0.1:3000/orders
+curl -i -X POST http://127.0.0.1:3000/orders -H 'Content-Type: application/json' --data-raw '{"customerId":'
+
+Success-path check:
+curl -i -G --data-urlencode 'status=open' http://127.0.0.1:3000/orders
+Use the valid POST body and development command already documented by your project.
+
+Verified course plan date: 2026-11-03

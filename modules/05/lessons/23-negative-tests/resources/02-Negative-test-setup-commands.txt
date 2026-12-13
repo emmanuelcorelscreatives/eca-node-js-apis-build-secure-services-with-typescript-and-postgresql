@@ -1,0 +1,36 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 23: Negative tests
+Resource: Negative-test setup commands
+Purpose: Environment template, source-control exclusion, package command, and execution command for the demonstration.
+
+If the project does not already include tsx:
+
+npm install --save-dev tsx
+
+For the external HTTP example, start your own isolated development service.
+Use two distinct valid principals and two real seeded fixture order IDs, one
+per owner. The service must implement the lesson 22/24 owner-hiding 404 rule
+and use {"error":{"code":"NOT_FOUND","message":"..."}}. This example is not the
+in-process Fastify companion and cannot target it over HTTP.
+
+Create .env.test.local and replace ALL sample values with fixture values:
+
+API_BASE_URL=http://127.0.0.1:3000
+ALICE_TOKEN=replace-with-alice-test-token
+BOB_TOKEN=replace-with-bob-test-token
+ALICE_ORDER_ID=replace-with-alices-seeded-order-id
+BOB_ORDER_ID=replace-with-bobs-seeded-order-id
+
+Add to .gitignore:
+
+.env.test.local
+
+Add to the package.json scripts object:
+
+"test:authz:negative": "node --env-file=.env.test.local --import tsx --test test/authorization.cross-user.test.ts"
+
+Run the focused test:
+
+npm run test:authz:negative
+
+
+Verified course plan date: 2026-11-03

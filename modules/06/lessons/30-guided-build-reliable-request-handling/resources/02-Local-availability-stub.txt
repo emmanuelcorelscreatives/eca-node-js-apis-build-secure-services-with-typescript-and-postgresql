@@ -1,0 +1,24 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 30: Guided build: Reliable request handling
+Resource: Local availability stub
+Purpose: Provide a reachable read-only dependency during the guided walkthrough, then stop it to observe the unavailable path.
+
+Save as demo/inventory-stub.mjs:
+
+import { createServer } from 'node:http';
+
+createServer((req, res) => {
+  if (req.method !== 'POST' || req.url !== '/check') {
+    res.writeHead(404).end();
+    return;
+  }
+  req.resume();
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ available: true }));
+}).listen(4100, '127.0.0.1', () => {
+  console.log('Availability stub listening on 127.0.0.1:4100');
+});
+
+Run: node demo/inventory-stub.mjs
+Use the existing validated configuration setting to point the service at http://127.0.0.1:4100. This stub always answers available: true; it does not reserve stock or implement a real inventory decision. Stop it with Ctrl+C for the unavailable-dependency walkthrough.
+
+Verified course plan date: 2026-11-03

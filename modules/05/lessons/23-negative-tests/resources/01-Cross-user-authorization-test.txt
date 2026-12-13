@@ -1,0 +1,77 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 23: Negative tests
+Resource: Cross-user authorization test
+Purpose: A complete TypeScript test that verifies owner baselines and two controlled cross-user denials.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+function required(name: string): string {
+  const value = process.env[name];
+  assert.ok(value, `${name} must be set`);
+  return value;
+}
+
+const baseUrl = required('API_BASE_URL');
+const aliceToken = required('ALICE_TOKEN');
+const bobToken = required('BOB_TOKEN');
+const aliceOrderId = required('ALICE_ORDER_ID');
+const bobOrderId = required('BOB_ORDER_ID');
+
+// Lessons 22/24 hide unowned orders. This external-service example assumes
+// the JSON error envelope below. Check it against your running service.
+const deniedStatus = 404;
+const deniedCode = 'NOT_FOUND';
+
+async function readOrder(orderId: string, token: string) {
+  return fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}`, {
+    method: 'GET',
+    headers: {
+      accept: 'application/json',
+      authorization: `Bearer ${token}`,
+    },
+  });
+}
+
+async function expectOwnerRead(orderId: string, token: string) {
+  const response = await readOrder(orderId, token);
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { id: string };
+  assert.equal(body.id, orderId);
+}
+
+type ErrorBody = {
+  error?: {
+    code?: string;
+  };
+  id?: unknown;
+  items?: unknown;
+  customerId?: unknown;
+};
+
+async function expectCrossUserDenial(orderId: string, token: string) {
+  const response = await readOrder(orderId, token);
+  assert.equal(response.status, deniedStatus);
+
+  const body = (await response.json()) as ErrorBody;
+  assert.equal(body.error?.code, deniedCode);
+  assert.equal('id' in body, false);
+  assert.equal('items' in body, false);
+  assert.equal('customerId' in body, false);
+}
+
+test('each owner can read their own order', async () => {
+  await expectOwnerRead(aliceOrderId, aliceToken);
+  await expectOwnerRead(bobOrderId, bobToken);
+});
+
+test('Alice cannot read Bob order', async () => {
+  await expectCrossUserDenial(bobOrderId, aliceToken);
+});
+
+test('Bob cannot read Alice order', async () => {
+  await expectCrossUserDenial(aliceOrderId, bobToken);
+});
+
+
+Verified course plan date: 2026-11-03

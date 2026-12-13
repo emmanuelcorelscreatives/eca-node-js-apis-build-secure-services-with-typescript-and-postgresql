@@ -1,0 +1,200 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 33: Integration tests
+Resource: Disposable PostgreSQL integration-test example
+Purpose: Complete example files and commands for testing migrations and atomic order writes against an isolated PostgreSQL container.
+
+Run from the project directory with a Docker-compatible container runtime running:
+
+npm install pg
+npm install --save-dev @types/pg @testcontainers/postgresql tsx
+
+Add this entry to the existing scripts object in package.json:
+"test:integration": "node --import=tsx --test test/db.integration.test.ts"
+
+File: migrations/001_create_orders.sql
+CREATE TABLE orders (
+  id uuid PRIMARY KEY,
+  customer_id uuid NOT NULL
+);
+
+File: migrations/002_create_order_items.sql
+CREATE TABLE order_items (
+  id uuid PRIMARY KEY,
+  order_id uuid NOT NULL REFERENCES orders(id),
+  amount_cents integer NOT NULL CHECK (amount_cents > 0)
+);
+
+File: src/db/migrate.ts
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Pool } from 'pg';
+
+const files = ['001_create_orders.sql', '002_create_order_items.sql'];
+
+export async function migrate(pool: Pool): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY)'
+    );
+    for (const name of files) {
+      const applied = await client.query(
+        'SELECT 1 FROM schema_migrations WHERE name = $1', [name]
+      );
+      if (applied.rowCount) continue;
+      const sql = await readFile(join(process.cwd(), 'migrations', name), 'utf8');
+      await client.query(sql);
+      await client.query(
+        'INSERT INTO schema_migrations (name) VALUES ($1)', [name]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+File: src/orders/create-order.ts
+import type { Pool } from 'pg';
+
+type OrderInput = {
+  id: string;
+  customerId: string;
+  items: Array<{ id: string; amountCents: number }>;
+};
+
+export async function createOrder(pool: Pool, order: OrderInput): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'INSERT INTO orders (id, customer_id) VALUES ($1, $2)',
+      [order.id, order.customerId]
+    );
+    for (const item of order.items) {
+      await client.query(
+        'INSERT INTO order_items (id, order_id, amount_cents) VALUES ($1, $2, $3)',
+        [item.id, order.id, item.amountCents]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+File: test/db.integration.test.ts
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { Pool } from 'pg';
+import { migrate } from '../src/db/migrate.ts';
+import { createOrder } from '../src/orders/create-order.ts';
+
+describe('PostgreSQL integration', () => {
+  let container: StartedPostgreSqlContainer;
+  let pool: Pool;
+
+  before(async () => {
+    container = await new PostgreSqlContainer('postgres:17').start();
+    pool = new Pool({ connectionString: container.getConnectionUri() });
+  });
+
+  after(async () => {
+    if (pool) await pool.end();
+    if (container) await container.stop();
+  });
+
+  it('migrates a clean database and preserves an existing order', async () => {
+    await migrate(pool);
+    const tables = await pool.query<{ tablename: string }>(
+      `SELECT tablename FROM pg_tables
+       WHERE schemaname = 'public'
+         AND tablename IN ('orders', 'order_items', 'schema_migrations')
+       ORDER BY tablename`
+    );
+    assert.deepEqual(tables.rows.map(row => row.tablename),
+      ['order_items', 'orders', 'schema_migrations']);
+
+    const versions = await pool.query<{ name: string }>(
+      'SELECT name FROM schema_migrations ORDER BY name'
+    );
+    assert.deepEqual(versions.rows.map(row => row.name),
+      ['001_create_orders.sql', '002_create_order_items.sql']);
+
+    const existingId = '00000000-0000-4000-8000-000000000001';
+    const customerId = '00000000-0000-4000-8000-000000000100';
+    await pool.query(
+      'INSERT INTO orders (id, customer_id) VALUES ($1, $2)',
+      [existingId, customerId]
+    );
+    await migrate(pool);
+    const saved = await pool.query<{ customer_id: string }>(
+      'SELECT customer_id FROM orders WHERE id = $1', [existingId]
+    );
+    assert.deepEqual(saved.rows, [{ customer_id: customerId }]);
+    const recorded = await pool.query('SELECT name FROM schema_migrations');
+    assert.equal(recorded.rowCount, 2);
+    await pool.query('DELETE FROM orders WHERE id = $1', [existingId]);
+  });
+
+  it('commits complete orders and rolls back an item-write failure', async () => {
+    await migrate(pool);
+    const customerId = '00000000-0000-4000-8000-000000000100';
+    const goodId = '00000000-0000-4000-8000-000000000002';
+    const failedId = '00000000-0000-4000-8000-000000000003';
+    await createOrder(pool, {
+      id: goodId, customerId,
+      items: [
+        { id: '00000000-0000-4000-8000-000000000011', amountCents: 500 },
+        { id: '00000000-0000-4000-8000-000000000012', amountCents: 750 }
+      ]
+    });
+    const goodOrder = await pool.query<{ customer_id: string }>(
+      'SELECT customer_id FROM orders WHERE id = $1', [goodId]
+    );
+    assert.deepEqual(goodOrder.rows, [{ customer_id: customerId }]);
+    const goodItems = await pool.query<{ id: string; amount_cents: number }>(
+      'SELECT id, amount_cents FROM order_items WHERE order_id = $1 ORDER BY id',
+      [goodId]
+    );
+    assert.deepEqual(goodItems.rows, [
+      { id: '00000000-0000-4000-8000-000000000011', amount_cents: 500 },
+      { id: '00000000-0000-4000-8000-000000000012', amount_cents: 750 }
+    ]);
+
+    await assert.rejects(
+      createOrder(pool, {
+        id: failedId, customerId,
+        items: [
+          { id: '00000000-0000-4000-8000-000000000021', amountCents: 500 },
+          { id: '00000000-0000-4000-8000-000000000022', amountCents: 0 }
+        ]
+      }),
+      { code: '23514' }
+    );
+    const failedOrder = await pool.query(
+      'SELECT id FROM orders WHERE id = $1', [failedId]
+    );
+    const failedItems = await pool.query(
+      'SELECT id FROM order_items WHERE order_id = $1', [failedId]
+    );
+    assert.equal(failedOrder.rowCount, 0);
+    assert.equal(failedItems.rowCount, 0);
+    const stillCommitted = await pool.query(
+      'SELECT id FROM orders WHERE id = $1', [goodId]
+    );
+    assert.equal(stillCommitted.rowCount, 1);
+  });
+});
+
+Run:
+npm run test:integration
+
+Verified course plan date: 2026-11-03

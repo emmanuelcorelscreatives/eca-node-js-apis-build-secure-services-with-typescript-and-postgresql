@@ -1,0 +1,76 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 43: Challenge and review: Operations and delivery
+Resource: ops43/review-notes.txt
+Purpose: Commands and blank fields for retaining failure input, observed output, recovery, and recheck.
+
+Create an ops43 folder with compose.yaml, an exercise subfolder, and the three exercise files. Run these commands from ops43 only in an authorized disposable lab. Use one unique Compose project name consistently with every command so the volume is private to this exercise. Confirm the expected loopback port is free; do not replace a running service. Keep actual output and exit statuses; do not substitute expected values.
+
+Unix-style shell: export LAB_DB_PASSWORD="$(openssl rand -hex 24)"
+PowerShell: $env:LAB_DB_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+
+Baseline:
+docker compose up -d --wait
+docker compose ps
+Confirm startup_ready in the API logs; --wait alone can mean running, not HTTP readiness.
+curl -i http://127.0.0.1:18443/health
+Observed baseline: ____________________
+
+Startup failure:
+docker compose run --rm --no-deps -e REQUIRED_SETTING= api
+Unix-style shell exit status: echo $?
+PowerShell exit status: $LASTEXITCODE
+Expected startup_failed with missing_required_setting and nonzero exit; the one-off run does not replace the baseline API.
+Observed failure output and status: ____________________
+Recovery recheck: docker compose ps; curl -i http://127.0.0.1:18443/health
+Observed recheck: ____________________
+
+Shutdown failure, Unix-style shell:
+export STOP_MODE=hang
+docker compose up -d --force-recreate api
+docker compose stop -t 2 api
+docker compose logs --no-color --tail 20 api
+docker compose ps -a api
+PowerShell setting equivalent: $env:STOP_MODE = 'hang'
+Expected shutdown_started then shutdown_stalled and no shutdown_complete.
+Inspect the stopped container's exit code, not the stop command's status:
+docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq api)"
+PowerShell: $apiId = docker compose ps -aq api; docker inspect --format '{{.State.ExitCode}}' $apiId
+Record this for both shutdown paths; a forced stop after SIGKILL commonly gives
+137, but record the actual code and classify from logs plus container state.
+Observed failure signals and status: ____________________
+
+Shutdown recovery, Unix-style shell:
+unset STOP_MODE
+docker compose up -d --force-recreate api
+curl -i http://127.0.0.1:18443/health
+PowerShell removal equivalent: Remove-Item Env:STOP_MODE
+In terminal A, start: curl -i http://127.0.0.1:18443/slow
+In terminal B, wait for the new slow_started log and confirm the client is still waiting. Then run: docker compose stop -t 30 api
+Then run: docker compose logs --no-color --tail 20 api
+And: docker compose ps -a api
+Expected response HTTP 200 with {"status":"finished"}, shutdown_started then shutdown_complete, and ordinary exit 0. If the client finished before stop, the drain result is NOT RUN.
+Observed request response, shutdown log, and exit: ____________________
+
+Migration failure:
+First confirm no ops_review schema and no marker in this dedicated database:
+docker compose exec -T db psql -X -U postgres -d ops_review -Atc "SELECT to_regnamespace('ops_review') IS NULL, to_regclass('ops_review.review_marker') IS NULL;"
+Expect t|t. If not, STOP; preserve existing volume/rows and use only a separately
+approved fresh disposable project. A CREATE SCHEMA collision is not proof of rollback.
+docker compose exec -T db psql -X -U postgres -d ops_review -v ON_ERROR_STOP=1 -1 -f /work/V043__broken.sql
+Unix-style shell: echo $?
+PowerShell: $LASTEXITCODE
+docker compose exec -T db psql -X -U postgres -d ops_review -Atc "SELECT to_regnamespace('ops_review') IS NULL AS no_schema, to_regclass('ops_review.review_marker') IS NULL AS no_table;"
+Expected division by zero, psql nonzero status captured immediately, and t|t afterward.
+Observed SQL error, status, and catalog check: ____________________
+
+Migration recovery:
+docker compose exec -T db psql -X -U postgres -d ops_review -v ON_ERROR_STOP=1 -1 -f /work/V043__review.sql
+Unix-style shell: echo $?
+PowerShell: $LASTEXITCODE
+docker compose exec -T db psql -X -U postgres -d ops_review -Atc "SELECT to_regclass('ops_review.review_marker') IS NOT NULL AS table_exists;"
+Expected psql exit 0 and t for marker existence. This is one-file DDL recovery, not migration history or API database connectivity.
+Observed status and catalog recheck: ____________________
+
+To stop the exercise while retaining its database volume: docker compose down
+Do not use a volume-removal option if you need the exercise database for further inspection.
+
+Verified course plan date: 2026-11-03

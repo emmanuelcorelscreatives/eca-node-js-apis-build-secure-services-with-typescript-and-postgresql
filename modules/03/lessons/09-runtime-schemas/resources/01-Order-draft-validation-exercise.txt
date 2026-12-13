@@ -1,0 +1,46 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 9: Runtime schemas
+Resource: Order draft validation exercise
+Purpose: Complete standalone TypeScript route for practicing runtime payload validation without creating an order.
+
+File: src/validation-demo.ts
+
+import express from "express";
+import { z } from "zod";
+
+const OrderDraftSchema = z.strictObject({
+  customerId: z.string().uuid(),
+  items: z.array(
+    z.strictObject({
+      sku: z.string().trim().min(1).max(40),
+      quantity: z.number().int().min(1).max(100),
+    }),
+  ).min(1).max(20),
+});
+
+type OrderDraft = z.infer<typeof OrderDraftSchema>;
+
+function inspectDraft(draft: OrderDraft) {
+  return { valid: true, order: draft };
+}
+
+const app = express();
+app.use(express.json());
+
+app.post("/orders/validate", (req, res) => {
+  const incoming: unknown = req.body;
+  const parsed = OrderDraftSchema.safeParse(incoming);
+
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request payload" });
+  }
+
+  return res.status(200).json(inspectDraft(parsed.data));
+});
+
+app.listen(3001, "127.0.0.1", () => {
+  console.log("Validation demo listening on http://127.0.0.1:3001");
+});
+
+This is a validation-only exercise route. A successful response echoes the accepted draft; it does not save or create an order.
+
+Verified course plan date: 2026-11-03

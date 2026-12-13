@@ -1,0 +1,50 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 28: Rate limits
+Resource: Rate-limit demonstration
+Purpose: Reproduce the three-request local boundary and inspect the blocked response.
+
+From the project root:
+
+npm install express express-rate-limit
+npm install -D tsx @types/express
+
+Create src/rate-limit-demo.ts with this content:
+
+import express from 'express'
+import { rateLimit } from 'express-rate-limit'
+
+const app = express()
+
+const ordersBurstLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 3,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Please try again later.',
+      },
+    })
+  },
+})
+
+app.get('/orders', ordersBurstLimit, (_req, res) => {
+  res.status(200).json({ orders: [] })
+})
+
+app.listen(3000)
+
+Start the server in one terminal:
+
+npx tsx src/rate-limit-demo.ts
+
+In a second terminal, immediately run the following commands. Send the fourth request within sixty seconds of the first:
+
+for i in 1 2 3; do curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/orders; done
+curl -i http://127.0.0.1:3000/orders
+sleep 61; curl -i http://127.0.0.1:3000/orders
+
+Check for three allowed responses, a blocked response with HTTP 429, a RateLimit header, a Retry-After header, and an error code of RATE_LIMITED. After the wait, check that the route is allowed again. Header timing values depend on when the requests arrive. If another process uses port 3000, choose an unused port in both the file and the commands. On Windows PowerShell, run the same server command and issue four successive curl.exe -i http://127.0.0.1:3000/orders calls instead of the shell loop.
+
+Verified course plan date: 2026-11-03

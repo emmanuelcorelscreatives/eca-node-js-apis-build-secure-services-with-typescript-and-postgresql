@@ -1,0 +1,57 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 15: Migrations
+Resource: Migration files and repeatable command record
+Purpose: Recreate the clean-database and existing-data migration paths using two disposable PostgreSQL databases.
+
+Prerequisites: Run from the service project root. Have two disposable PostgreSQL databases named orders_clean and orders_existing. Supply connection URLs for them through CLEAN_DATABASE_URL and EXISTING_DATABASE_URL; do not save credentials in this resource or in the migration files. The commands below use Bash. In PowerShell, supply the same environment variables through your local secret setup and run the npm commands unchanged.
+
+Install and configure:
+npm install --save-dev node-pg-migrate
+npm pkg set scripts.migrate="node-pg-migrate"
+
+Create migrations/001_create_order_tables.sql with this complete content:
+CREATE TABLE orders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  total_cents bigint NOT NULL CHECK (total_cents >= 0)
+);
+
+CREATE TABLE order_items (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id bigint NOT NULL REFERENCES orders(id),
+  quantity integer NOT NULL CHECK (quantity > 0),
+  unit_price_cents bigint NOT NULL CHECK (unit_price_cents >= 0)
+);
+
+Create migrations/002_add_order_note.sql with this complete content:
+ALTER TABLE orders ADD COLUMN order_note text;
+
+If entering the two connection URLs directly into a Bash session, use hidden input; the prompt does not echo the URL:
+read -rs -p "Clean database URL: " CLEAN_DATABASE_URL; echo; export CLEAN_DATABASE_URL
+read -rs -p "Existing database URL: " EXISTING_DATABASE_URL; echo; export EXISTING_DATABASE_URL
+
+Give the existing database its first migration and a row:
+npm run migrate -- status --database-url-var EXISTING_DATABASE_URL
+npm run migrate -- up 1 --database-url-var EXISTING_DATABASE_URL
+npm run migrate -- status --database-url-var EXISTING_DATABASE_URL
+psql "$EXISTING_DATABASE_URL" -c "INSERT INTO orders (total_cents) VALUES (2500) RETURNING id;"
+psql "$EXISTING_DATABASE_URL" -c "SELECT id, total_cents FROM orders ORDER BY id;"
+
+Apply both migrations to the clean database and check its schema:
+npm run migrate -- status --database-url-var CLEAN_DATABASE_URL
+npm run migrate -- up --database-url-var CLEAN_DATABASE_URL
+psql "$CLEAN_DATABASE_URL" -c "SELECT name FROM public.pgmigrations ORDER BY id;"
+psql "$CLEAN_DATABASE_URL" -c "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'orders' ORDER BY ordinal_position;"
+
+Advance the existing database and check its stored row:
+npm run migrate -- status --database-url-var EXISTING_DATABASE_URL
+npm run migrate -- up --database-url-var EXISTING_DATABASE_URL
+npm run migrate -- status --database-url-var EXISTING_DATABASE_URL
+psql "$EXISTING_DATABASE_URL" -c "SELECT id, total_cents, order_note FROM orders ORDER BY id;"
+psql "$EXISTING_DATABASE_URL" -c "SELECT name FROM public.pgmigrations ORDER BY id;"
+
+Check that another run has no pending change:
+npm run migrate -- up --database-url-var EXISTING_DATABASE_URL
+npm run migrate -- status --database-url-var EXISTING_DATABASE_URL
+
+Keep both migration files in version control unchanged after application. Use fresh disposable databases when repeating the complete demonstration.
+
+Verified course plan date: 2026-11-03

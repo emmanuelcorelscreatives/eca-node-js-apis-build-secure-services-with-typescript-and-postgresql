@@ -1,0 +1,47 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 24: Guided build: Authentication and authorization
+Resource: Order access integration notes
+Purpose: A compact implementation reference for connecting the existing authenticated principal to customer orders and administrative routes.
+
+Integration assumptions for this example:
+- authenticate verifies the incoming credential and sets res.locals.principal to a trusted { subject: string, roles: readonly string[] } value. It rejects missing or invalid credentials using the service's existing error contract.
+- customers.id is the customer key; customers.identity_subject uniquely maps an account from the configured identity flow to that customer. orders.customer_id refers to customers.id.
+- Existing route validation, collection bounds, create-order transaction, delete behavior, and response contracts remain in place. Adapt names to the existing project rather than creating a second authentication path.
+
+Router mounts in src/app.ts, before the error handler:
+app.use('/orders', authenticate, ordersRouter);
+app.use('/admin', authenticate, requireAdmin, adminRouter);
+
+requireAdmin behavior:
+- Read only res.locals.principal, as established by authenticate.
+- No principal: return the existing 401 UNAUTHORIZED response.
+- Principal without the exact trusted admin role: return the existing 403 FORBIDDEN response.
+- Principal with that role: call next().
+- Do not use req.body.isAdmin, a role query parameter, or decoded but unverified claims.
+
+Customer mapping at order creation, inside the existing create transaction when a client has already been checked out:
+SELECT id FROM customers WHERE identity_subject = $1;
+Parameter: [principal.subject]. If there is no mapped customer, deny the operation. Pass the returned customer ID to the existing order-and-items write; do not use a client-supplied customer_id. Use the same checked-out PostgreSQL client for the lookup and the existing transaction.
+
+Customer order collection: preserve the existing filters, ordering, and bound while joining customers:
+SELECT o.* FROM orders o
+JOIN customers c ON c.id = o.customer_id
+WHERE c.identity_subject = $1
+-- Apply the existing supported filters, stable ordering, and bounded limit here.
+Parameter: [principal.subject]. Build any additional filters with parameters.
+
+Single-order read:
+SELECT o.* FROM orders o
+JOIN customers c ON c.id = o.customer_id
+WHERE o.id = $1 AND c.identity_subject = $2;
+Parameters: [orderId, principal.subject]. No row uses the existing 404 response. Load items only after this authorized lookup, or include an equivalent ownership condition in the item query.
+
+Scoped status update using a status already accepted by the existing validator and business rules:
+UPDATE orders o SET status = $3
+FROM customers c
+WHERE o.id = $1 AND o.customer_id = c.id AND c.identity_subject = $2
+RETURNING o.id, o.status;
+Parameters: [orderId, principal.subject, status]. No returned row uses the existing 404 response. Apply an equivalent ownership condition to the existing delete implementation without changing its transaction and foreign-key handling.
+
+The admin router receives verified principals only, and requireAdmin runs before any of its handlers. Do not add an unrestricted alternate mount. An admin role grants entry to the administrative router; it does not remove ownership conditions from customer order routes.
+
+Verified course plan date: 2026-11-03

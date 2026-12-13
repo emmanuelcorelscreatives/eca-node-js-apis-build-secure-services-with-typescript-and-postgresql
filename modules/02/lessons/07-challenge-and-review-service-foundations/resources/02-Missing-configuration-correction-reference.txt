@@ -1,0 +1,38 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 7: Challenge and review: Service foundations
+Resource: Missing-configuration correction reference
+Purpose: Show the focused configuration and startup changes used in the worked example.
+
+Adapt these relevant lines within the existing service; keep its existing server and health response.
+
+src/config.ts:
+export class MissingConfigurationError extends Error {
+  constructor(key: 'PORT' | 'DATABASE_URL') {
+    super(`Missing required configuration: ${key}`);
+    this.name = 'MissingConfigurationError';
+  }
+}
+
+export function loadConfig() {
+  const port = process.env.PORT;
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!port) throw new MissingConfigurationError('PORT');
+  if (!databaseUrl) throw new MissingConfigurationError('DATABASE_URL');
+  return { port: Number(port), databaseUrl };
+}
+
+In src/server.ts, retain the existing server construction and put the configuration read before listening, inside the guarded block:
+try {
+  const config = loadConfig();
+  server.listen(config.port);
+} catch (error) {
+  console.error(
+    error instanceof MissingConfigurationError
+      ? error.message
+      : 'Startup failed',
+  );
+  process.exit(1);
+}
+
+Import loadConfig and MissingConfigurationError from the existing configuration module. If your startup code uses a different function to begin listening, guard that existing call instead. Do not log process.env, the full configuration object, or the caught error object in this path.
+
+Verified course plan date: 2026-11-03

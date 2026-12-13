@@ -1,0 +1,55 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 45: Failure injection
+Resource: Failure-check record
+Purpose: Record the three injections and the evidence another developer needs to repeat and interpret them.
+
+Run identification
+Service version or commit: ______
+Environment and API base address: ______
+Date and operator: ______
+Published contract version: ______
+Synthetic test order and owner: ______
+Database Compose service: ______
+Response-file location and access restrictions: ______
+
+Keep the identical isolated service revision, project and fixture throughout.
+Record the actual database service and verify a successful owner read first.
+Record status, body and curl exit separately; specify any --fail flag. A missing
+HTTP response is not 503. Restore only the same isolated DB without volume
+replacement; if readiness or the owner read does not recover, stop subsequent
+checks and keep the failure open. This is restart/reconnect, not backup restore.
+
+1. Unavailable database
+Baseline readiness: request ______; HTTP status ______; curl exit status ______.
+Baseline owner read: request ______; HTTP status ______; curl exit status ______.
+Injection command and time: ______.
+During outage, readiness: HTTP status ______; curl exit status ______; saved body ______.
+During outage, owner read: HTTP status ______; curl exit status ______; saved body ______.
+Does the body match the documented error shape without exposing internals? ______.
+Database started again at ______. Post-start readiness ______; post-start owner read ______.
+Observation, stated separately from interpretation: ______.
+
+2. Duplicate create
+Fixture identifier or synthetic order description: ______.
+New request key, retained securely without a token: ______.
+Collection count or equivalent read-only baseline: ______.
+First request: status ______; saved response ______; order identifier if returned ______.
+Second request, same key and payload: status ______; saved response ______; order identifier if returned ______.
+Expected replay status/body policy from this target (not another stage): ______.
+Compare all relevant collection pages, or use a fixture-scoped read-only DB
+query to show one new order and exactly the intended items. Save both responses
+separately; a matching ID or a partial page alone does not establish no duplicate.
+New persisted orders attributable to the fixture, established by ______: ______.
+Observed behavior versus published duplicate contract: ______.
+If the collection view is incomplete or another writer could affect the count, record that limitation rather than guessing.
+
+3. Denied access
+Existing test order identifier: ______.
+Owner A read: status ______; saved response ______.
+Authenticated non-owner B read of that same identifier: status ______; saved response ______.
+B valid-session and own-order controls: ______. A read after denial (unchanged): ______.
+Does B’s response disclose order data? ______.
+Observed behavior versus published access-error contract: ______.
+
+Never attach bearer tokens or real customer payloads. Keep raw response files access-restricted; share a reviewed, redacted evidence copy. Curl’s write-out can print the HTTP response code while its output option saves the body separately. ([curl.se](https://curl.se/docs/manpage.html?utm_source=openai)) Curl’s own exit status is distinct from an HTTP error status. ([curl.se](https://curl.se/docs/faq.html?utm_source=openai)) Docker Compose provides separate stop and start commands for service containers. ([docs.docker.com](https://docs.docker.com/reference/cli/docker/compose?utm_source=openai)) An authenticated request denied access may receive 403, while a server can use 404 to conceal a forbidden resource; judge the result against the service’s published contract. ([datatracker.ietf.org](https://datatracker.ietf.org/doc/html/rfc9110/?utm_source=openai)) A 503 response can indicate temporary service unavailability, but it is an HTTP response—not a label to assign to a request that received no response. ([datatracker.ietf.org](https://datatracker.ietf.org/doc/html/rfc9110/?utm_source=openai))
+
+Verified course plan date: 2026-11-03

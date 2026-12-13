@@ -1,0 +1,7 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 18: Guided build: PostgreSQL persistence
+Resource: Implementation source notes
+Purpose: Technical references for the database setup and connection behavior.
+
+node-postgres requires every statement in a transaction to use the same checked-out client. ([node-postgres.com](https://node-postgres.com/features/transactions?utm_source=openai)) It supports query values passed separately from SQL text. ([node-postgres.com](https://node-postgres.com/features/queries?utm_source=openai)) A transaction-scoped PostgreSQL advisory lock waits for a conflicting holder and ends with its transaction. ([postgresql.org](https://www.postgresql.org/docs/15/functions-admin.html?utm_source=openai)) PostgreSQL supports ON CONFLICT DO NOTHING for repeated inserts. ([postgresql.org](https://www.postgresql.org/docs/18/sql-insert.html?utm_source=openai)) Node.js supports --env-file, and its TypeScript documentation shows execution with --import=tsx. ([nodejs.org](https://nodejs.org/api/cli.html?utm_source=openai))
+
+Verified course plan date: 2026-11-03

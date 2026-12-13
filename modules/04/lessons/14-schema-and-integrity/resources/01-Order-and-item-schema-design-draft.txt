@@ -1,0 +1,29 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 14: Schema and integrity
+Resource: Order and item schema design draft
+Purpose: Provide the complete SQL draft and a compact set of integrity questions for the next lesson.
+
+Save as schema-design.sql:
+
+CREATE TABLE orders (
+    order_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    currency_code text NOT NULL CHECK (currency_code = 'USD'),
+    placed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE order_items (
+    item_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    order_id bigint NOT NULL REFERENCES orders(order_id) ON DELETE RESTRICT,
+    sku text NOT NULL CHECK (length(btrim(sku)) > 0),
+    quantity integer NOT NULL CHECK (quantity > 0),
+    unit_price numeric(12,2) NOT NULL CHECK (unit_price >= 0 AND unit_price < 10000000000),
+    UNIQUE (order_id, sku)
+);
+
+Design questions:
+- Can an item name an order that does not exist? The foreign key prevents it. ([postgresql.org](https://www.postgresql.org/docs/current/ddl-constraints.html))
+- Can an item omit its order ID? NOT NULL prevents a null from bypassing the relationship. ([postgresql.org](https://www.postgresql.org/docs/current/ddl-constraints.html))
+- Can an order have no items? Yes; this foreign key only requires each item to have an order. ([postgresql.org](https://www.postgresql.org/docs/current/ddl-constraints.html))
+- Can one order contain two rows for the same SKU? The paired UNIQUE constraint prevents it. ([postgresql.org](https://www.postgresql.org/docs/current/ddl-constraints.html))
+- Does numeric(12,2) reject extra fractional digits? No; PostgreSQL rounds to the declared scale. ([postgresql.org](https://www.postgresql.org/docs/current/datatype-numeric.html))
+
+Verified course plan date: 2026-11-03

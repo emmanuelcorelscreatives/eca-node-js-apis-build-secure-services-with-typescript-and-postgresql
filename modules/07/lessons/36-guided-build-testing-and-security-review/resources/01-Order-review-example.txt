@@ -1,0 +1,258 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 36: Guided build: Testing and security review
+Resource: Order review example
+Purpose: Copyable TypeScript, PostgreSQL migration, and tests for the demonstrated checks.
+
+Prerequisites: Node.js compatible with the installed Vitest release, npm, and a running Docker container runtime. In a service project, run:
+
+npm install fastify pg
+npm install -D vitest @testcontainers/postgresql @types/pg @types/node typescript
+
+Add this script to package.json under scripts:
+"test:review": "vitest run"
+
+Create the following files. If adapting an existing service, use its real migrations, route contract, and authenticated-actor dependency instead of adding duplicate application code.
+
+--- tsconfig.json ---
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}
+
+--- db/001_create.sql ---
+CREATE TABLE orders (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner_id text NOT NULL,
+  total_cents integer NOT NULL CHECK (total_cents >= 0)
+);
+
+CREATE TABLE order_items (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id integer NOT NULL REFERENCES orders(id),
+  sku text NOT NULL,
+  quantity integer NOT NULL CHECK (quantity > 0),
+  unit_cents integer NOT NULL CHECK (unit_cents >= 0),
+  UNIQUE (order_id, sku)
+);
+
+--- src/orders.ts ---
+import type { Pool } from 'pg';
+
+export type Item = { sku: string; quantity: number; unitCents: number };
+
+export function calculateTotalCents(items: Item[]): number {
+  return items.reduce(
+    (total, item) => total + item.quantity * item.unitCents,
+    0,
+  );
+}
+
+export async function createOrder(
+  pool: Pool,
+  ownerId: string,
+  items: Item[],
+): Promise<number> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query<{ id: number }>(
+      'INSERT INTO orders (owner_id, total_cents) VALUES ($1, $2) RETURNING id',
+      [ownerId, calculateTotalCents(items)],
+    );
+    const id = result.rows[0].id;
+    for (const item of items) {
+      await client.query(
+        'INSERT INTO order_items (order_id, sku, quantity, unit_cents) VALUES ($1, $2, $3, $4)',
+        [id, item.sku, item.quantity, item.unitCents],
+      );
+    }
+    await client.query('COMMIT');
+    return id;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getOrder(
+  pool: Pool,
+  id: number,
+  actorId: string,
+): Promise<{ id: number; ownerId: string; totalCents: number } | null> {
+  const result = await pool.query<{
+    id: number;
+    owner_id: string;
+    total_cents: number;
+  }>(
+    'SELECT id, owner_id, total_cents FROM orders WHERE id = $1 AND owner_id = $2',
+    [id, actorId],
+  );
+  const row = result.rows[0];
+  return row
+    ? { id: row.id, ownerId: row.owner_id, totalCents: row.total_cents }
+    : null;
+}
+
+--- src/app.ts ---
+import Fastify from 'fastify';
+import type { Pool } from 'pg';
+import { getOrder } from './orders.ts';
+
+export function buildApp(
+  pool: Pool,
+  authenticate: (token: string) => string | null,
+) {
+  const app = Fastify({ logger: false });
+
+  app.get('/orders/:id', async (request, reply) => {
+    const authorization = request.headers.authorization;
+    const token = authorization?.startsWith('Bearer ')
+      ? authorization.slice(7)
+      : '';
+    const actorId = authenticate(token);
+    if (!actorId) {
+      return reply.code(401).send({ code: 'UNAUTHORIZED' });
+    }
+
+    const id = Number((request.params as { id: string }).id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return reply.code(400).send({ code: 'INVALID_REQUEST' });
+    }
+    const order = await getOrder(pool, id, actorId);
+    if (!order) {
+      return reply.code(404).send({ code: 'NOT_FOUND' });
+    }
+    return reply.code(200).send(order);
+  });
+
+  return app;
+}
+
+--- test/rule.test.ts ---
+import { expect, test } from 'vitest';
+import { calculateTotalCents, type Item } from '../src/orders.ts';
+
+test('totals item prices in cents', () => {
+  const items: Item[] = [
+    { sku: 'pen', quantity: 2, unitCents: 125 },
+    { sku: 'pad', quantity: 1, unitCents: 300 },
+  ];
+  expect(calculateTotalCents(items)).toBe(550);
+});
+
+--- test/orders.test.ts ---
+import { readFileSync } from 'node:fs';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { buildApp } from '../src/app.ts';
+import { createOrder } from '../src/orders.ts';
+
+let container: StartedPostgreSqlContainer;
+let pool: pg.Pool;
+let app: ReturnType<typeof buildApp>;
+
+function fakeAuthenticate(token: string): string | null {
+  if (token === 'test-alice') return 'alice';
+  if (token === 'test-bob') return 'bob';
+  return null;
+}
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer('postgres:17-alpine').start();
+  pool = new pg.Pool({ connectionString: container.getConnectionUri() });
+  const migration = readFileSync(
+    new URL('../db/001_create.sql', import.meta.url),
+    'utf8',
+  );
+  await pool.query(migration);
+  app = buildApp(pool, fakeAuthenticate);
+  await app.ready();
+}, 120_000);
+
+beforeEach(async () => {
+  await pool.query('TRUNCATE order_items, orders RESTART IDENTITY CASCADE');
+});
+
+afterAll(async () => {
+  if (app) await app.close();
+  if (pool) await pool.end();
+  if (container) await container.stop();
+}, 120_000);
+
+test("owner cannot read another owner's order", async () => {
+  const id = await createOrder(pool, 'alice', [
+    { sku: 'pen', quantity: 2, unitCents: 125 },
+  ]);
+
+  const denied = await app.inject({
+    method: 'GET',
+    url: `/orders/${id}`,
+    headers: { authorization: 'Bearer test-bob' },
+  });
+  expect(denied.statusCode).toBe(404);
+  expect(denied.json()).toEqual({ code: 'NOT_FOUND' });
+
+  const allowed = await app.inject({
+    method: 'GET',
+    url: `/orders/${id}`,
+    headers: { authorization: 'Bearer test-alice' },
+  });
+  expect(allowed.statusCode).toBe(200);
+  expect(allowed.json()).toEqual({
+    id,
+    ownerId: 'alice',
+    totalCents: 250,
+  });
+});
+
+test('failed item insert leaves no partial order', async () => {
+  await expect(
+    createOrder(pool, 'alice', [
+      { sku: 'pen', quantity: 1, unitCents: 125 },
+      { sku: 'pen', quantity: 1, unitCents: 125 },
+    ]),
+  ).rejects.toThrow();
+
+  const orders = await pool.query<{ n: number }>(
+    'SELECT count(*)::int AS n FROM orders',
+  );
+  const items = await pool.query<{ n: number }>(
+    'SELECT count(*)::int AS n FROM order_items',
+  );
+  expect(orders.rows[0].n).toBe(0);
+  expect(items.rows[0].n).toBe(0);
+});
+
+Expected after unmodified checks in an authorized isolated setup: the arithmetic
+case returns 550, owner read returns 200/250 cents, cross-owner read returns
+404/NOT_FOUND, and the duplicate SKU rejects with zero orders and items.
+These are expectations, not observed results for this download.
+
+Run the unmodified checks:
+npm run test:review -- test/rule.test.ts
+npm run test:review
+
+Defensive review exercise (keep the supplied implementation intact):
+- Trace the bound order ID and authenticated actor through getOrder and its
+  owner predicate. Identify both the owner-positive and non-owner-denial checks.
+- Trace BEGIN, both inserts, COMMIT, ROLLBACK and release on the same client.
+  Identify the UNIQUE constraint and why the second duplicate SKU must fail.
+- Compare the expected row and item results with the test assertions.
+The saved video demonstrates temporary defects; those edits are not required
+by this defensive worksheet. Do not weaken authorization or transactions.
+Stubbed fakeAuthenticate proves neither real token validation nor native auth.
+The template exposes read only, not create/conflict HTTP routes. For lesson 37,
+use the actual integrated service and mark absent paths NOT RUN.
+
+Verified course plan date: 2026-11-03

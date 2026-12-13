@@ -1,0 +1,82 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 4: Configuration
+Resource: Configuration boundary starter
+Purpose: Complete files and local setup for reproducing the startup checks.
+
+Requires Node.js 24.12 or newer. Run commands from the project root.
+
+src/config.ts
+```ts
+export type AppConfig = Readonly<{ port: number; databaseUrl: string }>;
+
+export class ConfigError extends Error {}
+
+export function loadConfig(env: Record<string, string | undefined>): AppConfig {
+  const rawPort = env.PORT?.trim();
+  if (!rawPort) {
+    throw new ConfigError('Configuration error: PORT is required.');
+  }
+  if (!/^\d+$/.test(rawPort)) {
+    throw new ConfigError('Configuration error: PORT must be a whole number from 1 to 65535.');
+  }
+  const port = Number(rawPort);
+  if (port < 1 || port > 65535) {
+    throw new ConfigError('Configuration error: PORT must be a whole number from 1 to 65535.');
+  }
+
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (!databaseUrl) {
+    throw new ConfigError('Configuration error: DATABASE_URL is required.');
+  }
+
+  let url: URL;
+  try {
+    url = new URL(databaseUrl);
+  } catch {
+    throw new ConfigError('Configuration error: DATABASE_URL must be a PostgreSQL URL.');
+  }
+  if (
+    !['postgres:', 'postgresql:'].includes(url.protocol) ||
+    !url.hostname ||
+    !url.pathname ||
+    url.pathname === '/'
+  ) {
+    throw new ConfigError('Configuration error: DATABASE_URL must be a PostgreSQL URL.');
+  }
+
+  return Object.freeze({ port, databaseUrl });
+}
+```
+
+src/start.ts
+```ts
+import { ConfigError, loadConfig } from './config.ts';
+
+try {
+  const config = loadConfig(process.env);
+  console.log(`Configuration valid; port ${config.port} selected.`);
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(error.message);
+    process.exitCode = 1;
+  } else {
+    throw error;
+  }
+}
+```
+
+Add these lines to the root .gitignore:
+```
+/.env
+/.env.*
+!/.env.example
+```
+
+.env.example
+```
+PORT=3000
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/orders
+```
+
+For the missing-setting check, create an ignored .env containing only `PORT=3000`. For the valid-shape check, add `DATABASE_URL=postgresql://demo:local-demo-only@localhost:5432/orders`. The latter value is illustrative; this check does not connect to PostgreSQL. Run `node --env-file=.env src/start.ts` after each edit. To check the port rule, temporarily set `PORT=0`, run the same command, and then restore `PORT=3000`. A value already set in the shell takes precedence over the value in .env; clear it in the test shell when checking a missing setting. Use `git check-ignore -v .env` to inspect the ignore rule. Do not commit a file containing real credentials.
+
+Verified course plan date: 2026-11-03

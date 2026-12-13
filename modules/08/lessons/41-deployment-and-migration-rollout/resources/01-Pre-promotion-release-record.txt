@@ -1,0 +1,29 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 41: Deployment and migration rollout
+Resource: Pre-promotion release record
+Purpose: Record the outcome for one candidate artifact without treating an unrun check as a pass.
+
+Candidate version: ______
+Source commit, full identifier: ______
+Checked by and time: ______
+Isolated test environment: ______
+
+Source tree clean before build? ______
+Lockfile-based npm ci: ______
+Build: ______
+Required test suite: ______
+Artifact file list inspected, including compiled service and migrations and excluding secrets: ______
+Artifact filename: ______
+Artifact SHA-256: ______
+
+Empty disposable database: environment ______; migrations applied ______; result ______
+Existing-version disposable database: environment ______; previous migration ______; new migrations ______; result ______
+Repeat run on existing-version database: pending migrations ______; result ______
+Existing rows checked: ______
+Compatibility with the preceding service version during rollout: ______
+
+Promotion decision: APPROVE / STOP
+Reason and follow-up if stopped: ______
+
+Use npm ci to install from the committed lockfile; it reports a manifest–lockfile mismatch instead of rewriting the lockfile. ([docs.npmjs.com](https://docs.npmjs.com/cli/v11/commands/npm-ci/?utm_source=openai)) Inspect package contents with npm pack --dry-run before creating the tarball. ([docs.npmjs.com](https://docs.npmjs.com/cli/v11/commands/npm-publish/?utm_source=openai)) npm pack --pack-destination writes the tarball to the chosen directory. ([docs.npmjs.com](https://docs.npmjs.com/cli/v7/commands/npm-pack/)) Record a commit identifier with git rev-parse --verify HEAD and inspect working-tree changes with git status --porcelain. ([git-scm.com](https://git-scm.com/docs/git-rev-parse?utm_source=openai))
+
+Verified course plan date: 2026-11-03

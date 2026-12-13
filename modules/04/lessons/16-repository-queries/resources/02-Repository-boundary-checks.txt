@@ -1,0 +1,12 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 16: Repository queries
+Resource: Repository boundary checks
+Purpose: A short reference for reviewing pool ownership and query parameters.
+
+Create a limited pool once per running service process, rather than creating an unbounded number of pools. ([node-postgres.com](https://node-postgres.com/features/pooling?utm_source=openai))
+Use pool.query for an independent statement: the pool handles acquiring and releasing its connection. ([node-postgres.com](https://node-postgres.com/apis/pool?utm_source=openai))
+Pass changing values in the values array rather than concatenating them into SQL text. ([node-postgres.com](https://node-postgres.com/features/queries?utm_source=openai))
+Do not use value placeholders as table or column identifiers; keep those SQL choices fixed or allow-listed. ([node-postgres.com](https://node-postgres.com/features/queries?utm_source=openai))
+For a lookup, inspect result.rows to determine whether a row was returned. ([node-postgres.com](https://node-postgres.com/apis/result?utm_source=openai))
+Call pool.end when the process is finished with the pool, not after every repository operation. ([node-postgres.com](https://node-postgres.com/apis/pool?utm_source=openai))
+
+Verified course plan date: 2026-11-03

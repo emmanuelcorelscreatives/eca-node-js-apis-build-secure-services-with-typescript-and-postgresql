@@ -1,0 +1,62 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 13: Challenge and review: Contracts and validation
+Resource: Focused Express and Zod repair
+Purpose: Show where to apply the example contract's validation and parser-error response without replacing existing success behavior.
+
+For an Express 5 application using Zod 4, adapt these fragments to the routes and success operations already in your project. Keep every additional filter that your published contract supports.
+
+import * as z from 'zod';
+
+const createOrderSchema = z.strictObject({
+  customerId: z.string().min(1),
+  items: z.array(z.strictObject({
+    sku: z.string().min(1),
+    quantity: z.int().min(1)
+  })).min(1)
+});
+
+const orderQuerySchema = z.strictObject({
+  status: z.enum(['open', 'closed']).optional()
+});
+
+// At the start of the existing POST /orders handler:
+const parsed = createOrderSchema.safeParse(req.body);
+if (!parsed.success) {
+  return res.status(400).json({
+    error: { code: 'INVALID_REQUEST', message: 'Invalid order request' }
+  });
+}
+// Pass parsed.data, not req.body, to the existing create operation.
+
+// At the start of the existing GET /orders handler:
+const parsed = orderQuerySchema.safeParse(req.query);
+if (!parsed.success) {
+  return res.status(400).json({
+    error: { code: 'UNSUPPORTED_FILTER', message: 'Unsupported order filter' }
+  });
+}
+// Pass parsed.data to the existing list operation.
+
+// Mount the following after express.json() and all routes.
+// Preserve the application's existing non-revealing response for other errors.
+import type { ErrorRequestHandler } from 'express';
+
+type ParserError = Error & { type?: string };
+
+const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if ((err as ParserError).type === 'entity.parse.failed') {
+    res.status(400).json({
+      error: { code: 'INVALID_REQUEST', message: 'Invalid order request' }
+    });
+    return;
+  }
+  res.status(500).json({
+    error: { code: 'INTERNAL_ERROR', message: 'Internal server error' }
+  });
+};
+
+app.use(errorHandler);
+
+Match the non-parser error branch to the response already published by your project. Do not replace an existing error handler without carrying over its other deliberate error cases.
+
+Verified course plan date: 2026-11-03

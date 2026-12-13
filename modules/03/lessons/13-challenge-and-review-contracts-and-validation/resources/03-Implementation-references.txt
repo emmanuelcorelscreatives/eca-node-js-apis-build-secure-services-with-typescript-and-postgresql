@@ -1,0 +1,10 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 13: Challenge and review: Contracts and validation
+Resource: Implementation references
+Purpose: Identify the official documentation underlying the demonstrated commands and repair points.
+
+curl documents that -i includes response headers and that -G with --data-urlencode puts a parameter in the URL query. ([curl.se](https://curl.se/docs/tutorial.html?utm_source=openai))
+Express documents that req.body is untrusted input populated by parsing middleware. ([expressjs.com](https://expressjs.com/en/5x/api/request/?utm_source=openai))
+Zod documents safeParse's success-or-error result and strict objects' treatment of unknown keys. ([zod.dev](https://zod.dev/basics?utm_source=openai))
+Express documents the entity.parse.failed parser error and the placement and signature of error-handling middleware. ([expressjs.com](https://expressjs.com/en/resources/middleware/body-parser/?trk=public_post_comment-text&utm_source=openai))
+
+Verified course plan date: 2026-11-03

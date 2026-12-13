@@ -1,0 +1,25 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 23: Negative tests
+Resource: Cross-user negative-test checklist
+Purpose: A compact review sheet for confirming that a negative authorization test reaches the intended ownership decision.
+
+[ ] The test runs only against a local or dedicated test environment.
+[ ] Alice and Bob are different authenticated identities.
+[ ] Alice and Bob have the same ordinary customer role.
+[ ] Neither identity is an administrator.
+[ ] Alice owns ALICE_ORDER_ID.
+[ ] Bob owns BOB_ORDER_ID.
+[ ] Alice can read ALICE_ORDER_ID with status 200.
+[ ] Bob can read BOB_ORDER_ID with status 200.
+[ ] Alice is denied when requesting BOB_ORDER_ID.
+[ ] Bob is denied when requesting ALICE_ORDER_ID.
+[ ] The test asserts the exact denial status from the API contract.
+[ ] The test asserts the exact denial error code from the API contract.
+[ ] The denial body contains no protected order fields.
+[ ] A 401 is treated as an authentication or fixture failure, not a successful authorization test.
+[ ] A 500 is treated as a test failure, not an acceptable denial.
+[ ] Known cross-user order identifiers are used instead of random identifiers.
+[ ] Tokens are stored outside source control.
+[ ] Tokens are never printed by the test.
+
+
+Verified course plan date: 2026-11-03

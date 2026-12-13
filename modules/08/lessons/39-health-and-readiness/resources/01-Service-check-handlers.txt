@@ -1,0 +1,43 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 39: Health and readiness
+Resource: Service check handlers
+Purpose: Copyable Express and TypeScript example for an existing app and PostgreSQL pool.
+
+src/serviceChecks.ts
+
+import type { Express } from 'express';
+import type { Pool } from 'pg';
+
+type HealthBody = { status: 'ok' };
+type ReadinessBody = { status: 'ready' | 'unavailable' };
+
+export function registerServiceChecks(app: Express, pool: Pool): void {
+  app.get('/health', (_req, res) => {
+    const body: HealthBody = { status: 'ok' };
+    res.set('Cache-Control', 'no-store');
+    return res.status(200).json(body);
+  });
+
+  app.get('/ready', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      await pool.query('SELECT 1');
+      const body: ReadinessBody = { status: 'ready' };
+      return res.status(200).json(body);
+    } catch {
+      const body: ReadinessBody = { status: 'unavailable' };
+      return res.status(503).json(body);
+    }
+  });
+}
+
+Register once in the existing app, before authentication and catch-all routes:
+registerServiceChecks(app, pool);
+
+Move the existing /health route rather than leaving a second registration. Preserve its established response contract if it differs from this example. In the existing Pool configuration, add connectionTimeoutMillis: 2000 and query_timeout: 2000, adjusting the values to the service's latency budget. Attach an idle-client error listener to that same pool; for example:
+pool.on('error', () => {
+  console.error(JSON.stringify({ event: 'database_pool_idle_error' }));
+});
+
+Express supports status().json() responses. ([expressjs.com](https://expressjs.com/en/4x/api/response/?utm_source=openai)) The PostgreSQL pool supports pool.query(), connectionTimeoutMillis, and client query timeouts. ([node-postgres.com](https://node-postgres.com/apis/pool?utm_source=openai)) Idle pool clients can emit errors when the backend disappears, so the pool needs an error listener. ([node-postgres.com](https://node-postgres.com/apis/pool))
+
+Verified course plan date: 2026-11-03

@@ -1,0 +1,86 @@
+openapi: 3.1.1
+info:
+  title: Order API
+  version: 1.0.0
+paths:
+  /orders/{orderId}:
+    get:
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order visible to its owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          description: Missing or invalid bearer credential
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: No order visible to the authenticated caller (missing or unowned)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Order:
+      type: object
+      required: [id, customerId, status]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+        customerId:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: [pending, confirmed]
+    UnauthorizedError:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              const: UNAUTHORIZED
+            message:
+              type: string
+              minLength: 1
+    NotFoundError:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              const: NOT_FOUND
+            message:
+              type: string
+              minLength: 1

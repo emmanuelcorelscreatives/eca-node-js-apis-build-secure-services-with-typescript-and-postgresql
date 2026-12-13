@@ -1,0 +1,168 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 19: Challenge and review: PostgreSQL persistence
+Resource: Item-write rollback review
+Purpose: Reproducible fixture, failing input, repository repair, and before-and-after verification record.
+
+Use a dedicated development database. The example assumes PostgreSQL connection settings already work for both psql and node-postgres, and that the project has pg, its TypeScript types, and tsx available. Run these commands from the project root:
+
+createdb orders_tx_review
+psql -X -v ON_ERROR_STOP=1 -d orders_tx_review -f scripts/tx-review.sql
+npx tsx scripts/review-item-failure.ts before
+
+After inspecting the before result, replace the defective repository function with the repaired version below. Then run:
+
+npx tsx scripts/review-item-failure.ts after
+psql -X -d orders_tx_review
+
+In psql, run this independent verification query after each attempt and retain its observed output:
+
+SELECT
+  (SELECT count(*) FROM tx_review.orders
+   WHERE id = 'review-failure-01') AS parent_count,
+  (SELECT count(*) FROM tx_review.order_items
+   WHERE order_id = 'review-failure-01') AS item_count;
+
+File: scripts/tx-review.sql
+
+CREATE SCHEMA IF NOT EXISTS tx_review;
+
+CREATE TABLE IF NOT EXISTS tx_review.orders (
+  id text PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS tx_review.order_items (
+  order_id text NOT NULL REFERENCES tx_review.orders(id) ON DELETE CASCADE,
+  line_no integer NOT NULL,
+  quantity integer NOT NULL,
+  CONSTRAINT positive_quantity CHECK (quantity > 0),
+  PRIMARY KEY (order_id, line_no)
+);
+
+File: src/repositories/createOrder.ts — deliberately defective version for the first run. If your real repository is already transactional, test that code instead of introducing this defect.
+
+import type { Pool } from 'pg';
+
+export type ReviewOrder = {
+  id: string;
+  items: Array<{ lineNo: number; quantity: number }>;
+};
+
+export async function createOrder(pool: Pool, order: ReviewOrder): Promise<void> {
+  await pool.query(
+    'INSERT INTO tx_review.orders (id) VALUES ($1)',
+    [order.id]
+  );
+
+  for (const item of order.items) {
+    await pool.query(
+      'INSERT INTO tx_review.order_items (order_id, line_no, quantity) VALUES ($1, $2, $3)',
+      [order.id, item.lineNo, item.quantity]
+    );
+  }
+}
+
+File: scripts/review-item-failure.ts — keep this file and its input unchanged across both runs.
+
+import { writeFile } from 'node:fs/promises';
+import pg from 'pg';
+import { createOrder } from '../src/repositories/createOrder.ts';
+
+const { Pool } = pg;
+const phase = process.argv[2];
+if (phase !== 'before' && phase !== 'after') {
+  throw new Error('Run with before or after');
+}
+
+const input = {
+  id: 'review-failure-01',
+  items: [
+    { lineNo: 1, quantity: 2 },
+    { lineNo: 2, quantity: 0 }
+  ]
+};
+
+const pool = new Pool({ database: 'orders_tx_review' });
+
+try {
+  // Delete only this synthetic fixture's previous attempt.
+  // The foreign key cascades this deletion to its items.
+  await pool.query('DELETE FROM tx_review.orders WHERE id = $1', [input.id]);
+
+  let errorCode: string | undefined;
+  try {
+    await createOrder(pool, input);
+  } catch (error: unknown) {
+    errorCode = (error as { code?: string }).code;
+  }
+
+  if (errorCode !== '23514') {
+    throw new Error(`Expected item CHECK failure 23514; got ${errorCode ?? 'no error'}`);
+  }
+
+  const counts = await pool.query<{
+    parent_count: string;
+    item_count: string;
+  }>(
+    `SELECT
+       (SELECT count(*) FROM tx_review.orders WHERE id = $1) AS parent_count,
+       (SELECT count(*) FROM tx_review.order_items WHERE order_id = $1) AS item_count`,
+    [input.id]
+  );
+
+  const parentCount = Number(counts.rows[0].parent_count);
+  const itemCount = Number(counts.rows[0].item_count);
+  const record = {
+    phase,
+    input,
+    errorCode,
+    parentCount,
+    itemCount,
+    atomic: parentCount === 0 && itemCount === 0
+  };
+
+  await writeFile(
+    `review-record-${phase}.json`,
+    JSON.stringify(record, null, 2) + '\n',
+    'utf8'
+  );
+  console.log(JSON.stringify(record, null, 2));
+} finally {
+  await pool.end();
+}
+
+Replacement file: src/repositories/createOrder.ts — repaired version for the second run.
+
+import type { Pool } from 'pg';
+
+export type ReviewOrder = {
+  id: string;
+  items: Array<{ lineNo: number; quantity: number }>;
+};
+
+export async function createOrder(pool: Pool, order: ReviewOrder): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'INSERT INTO tx_review.orders (id) VALUES ($1)',
+      [order.id]
+    );
+
+    for (const item of order.items) {
+      await client.query(
+        'INSERT INTO tx_review.order_items (order_id, line_no, quantity) VALUES ($1, $2, $3)',
+        [order.id, item.lineNo, item.quantity]
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+Retain review-record-before.json, review-record-after.json, and the observed results of the independent psql query. The acceptance condition for this deliberately failing input is error code 23514 with parentCount 0 and itemCount 0. A nonzero count is evidence of a partial write, even though createOrder threw an error.
+
+Verified course plan date: 2026-11-03

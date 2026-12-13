@@ -1,0 +1,127 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 16: Repository queries
+Resource: Repository example files
+Purpose: Copyable source for the pool, repository operations, and disposable-database demo.
+
+Prerequisites: apply migrations that provide customers(id, email), orders(id, customer_id, status, created_at), and order_items(id, order_id, sku, quantity, unit_price_cents). The orders table supplies created_at; its accepted status values include pending. Install pg and the development dependencies @types/pg and tsx if they are not already in the project. Use the development database setting from the service configuration.
+
+src/db/pool.ts
+import { Pool } from 'pg';
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) throw new Error('Database configuration missing');
+
+export const pool = new Pool({
+  connectionString,
+  max: 10,
+  connectionTimeoutMillis: 3000,
+  idleTimeoutMillis: 30000,
+});
+
+pool.on('error', () => {
+  console.error('Database connection lost');
+});
+
+src/repositories/storeRepository.ts
+import { pool } from '../db/pool.js';
+
+export type CustomerRow = { id: string; email: string };
+export type OrderRow = {
+  id: string; customer_id: string; status: string; created_at: Date;
+};
+export type ItemRow = {
+  id: string; order_id: string; sku: string; quantity: number; unit_price_cents: number;
+};
+
+export async function createCustomer(id: string, email: string): Promise<CustomerRow> {
+  const result = await pool.query<CustomerRow>(
+    'INSERT INTO customers (id, email) VALUES ($1, $2) RETURNING id, email',
+    [id, email],
+  );
+  return result.rows[0];
+}
+
+export async function findCustomerById(id: string): Promise<CustomerRow | null> {
+  const result = await pool.query<CustomerRow>(
+    'SELECT id, email FROM customers WHERE id = $1',
+    [id],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function createOrder(id: string, customerId: string): Promise<OrderRow> {
+  const result = await pool.query<OrderRow>(
+    "INSERT INTO orders (id, customer_id, status) VALUES ($1, $2, 'pending') RETURNING id, customer_id, status, created_at",
+    [id, customerId],
+  );
+  return result.rows[0];
+}
+
+export async function listOrdersForCustomer(customerId: string): Promise<OrderRow[]> {
+  const result = await pool.query<OrderRow>(
+    'SELECT id, customer_id, status, created_at FROM orders WHERE customer_id = $1 ORDER BY created_at DESC, id DESC',
+    [customerId],
+  );
+  return result.rows;
+}
+
+export async function addItem(id: string, orderId: string, sku: string, quantity: number, unitPriceCents: number): Promise<ItemRow> {
+  const result = await pool.query<ItemRow>(
+    'INSERT INTO order_items (id, order_id, sku, quantity, unit_price_cents) VALUES ($1, $2, $3, $4, $5) RETURNING id, order_id, sku, quantity, unit_price_cents',
+    [id, orderId, sku, quantity, unitPriceCents],
+  );
+  return result.rows[0];
+}
+
+export async function listItemsForOrder(orderId: string): Promise<ItemRow[]> {
+  const result = await pool.query<ItemRow>(
+    'SELECT id, order_id, sku, quantity, unit_price_cents FROM order_items WHERE order_id = $1 ORDER BY id',
+    [orderId],
+  );
+  return result.rows;
+}
+
+export async function setOrderStatus(id: string, status: string): Promise<OrderRow | null> {
+  const result = await pool.query<OrderRow>(
+    'UPDATE orders SET status = $2 WHERE id = $1 RETURNING id, customer_id, status, created_at',
+    [id, status],
+  );
+  return result.rows[0] ?? null;
+}
+
+src/repository-demo.ts
+import { randomUUID } from 'node:crypto';
+import { pool } from './db/pool.js';
+import { addItem, createCustomer, createOrder, findCustomerById, listItemsForOrder, listOrdersForCustomer } from './repositories/storeRepository.js';
+
+const customerId = randomUUID();
+const orderId = randomUUID();
+const itemId = randomUUID();
+
+try {
+  const createdCustomer = await createCustomer(customerId, `demo-${customerId}@example.test`);
+  const foundCustomer = await findCustomerById(customerId);
+  const createdOrder = await createOrder(orderId, customerId);
+  await addItem(itemId, orderId, 'DEMO-ITEM', 2, 1250);
+  const orders = await listOrdersForCustomer(customerId);
+  const items = await listItemsForOrder(orderId);
+  console.log({
+    customerMatched: foundCustomer?.id === createdCustomer.id,
+    orderMatched: orders.some(order => order.id === createdOrder.id),
+    itemMatched: items.some(item => item.id === itemId),
+    status: createdOrder.status,
+  });
+} catch {
+  console.error('Repository demo failed');
+  process.exitCode = 1;
+} finally {
+  await pool.end();
+}
+
+Run in a project with the dependencies installed and migrations applied:
+npm install pg
+npm install -D @types/pg tsx
+node --env-file=.env --import tsx src/repository-demo.ts
+
+The demo inserts persistent rows. Use a disposable development database.
+
+Verified course plan date: 2026-11-03

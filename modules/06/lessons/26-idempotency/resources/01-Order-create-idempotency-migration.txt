@@ -1,0 +1,21 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 26: Idempotency
+Resource: Order-create idempotency migration
+Purpose: Add the database-enforced key claim and saved create response.
+
+-- migrations/026_order_create_requests.sql
+CREATE TABLE order_create_requests (
+  actor_id text NOT NULL,
+  idem_key text NOT NULL,
+  request_hash text NOT NULL CHECK (length(request_hash) = 64),
+  response_status smallint,
+  response_body jsonb,
+  PRIMARY KEY (actor_id, idem_key),
+  CONSTRAINT response_saved_together CHECK (
+    (response_status IS NULL AND response_body IS NULL)
+    OR (response_status IS NOT NULL AND response_body IS NOT NULL)
+  )
+);
+
+Apply this through the service's existing versioned migration command. The temporary NULL response is permitted only while the claiming transaction is open; the create function below fills it before COMMIT. Retain committed rows for the retry period promised in the API contract. Deleting a row ends protection for that key.
+
+Verified course plan date: 2026-11-03

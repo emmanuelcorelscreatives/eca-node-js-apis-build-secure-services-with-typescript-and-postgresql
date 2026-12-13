@@ -1,0 +1,81 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 42: Guided build: Operations and delivery
+Resource: Local Compose deployment example
+Purpose: Provides the complete example deployment files used by the walkthrough.
+
+This example assumes the existing service has npm scripts named build and migrate, builds to dist/server.js, listens on 0.0.0.0:3000, accepts DATABASE_URL and PORT, and implements GET /health and GET /ready. Check those facts in your project and change the example where necessary.
+Also check that the image retains the migration files and the runner it actually
+uses. HOST is read only if the service startup code supports it. This minimal
+Compose provides no identity-provider wiring; if the actual service requires
+OIDC_ISSUER/OIDC_AUDIENCE or other settings at startup, supply its authorized
+configuration explicitly before using the template. Do not bypass auth to make
+a smoke check pass. The example DATABASE_URL embeds a hexadecimal password;
+for another credential shape use the actual approved, correctly URL-encoded
+connection configuration rather than interpolating an arbitrary password.
+This is not a compose target for the optional no-listener Fastify/PGlite app.
+
+Dockerfile
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+CMD ["node", "dist/server.js"]
+
+.dockerignore
+node_modules
+.git
+.env*
+
+Add .env.deploy to the project's .gitignore.
+
+compose.yaml
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: api
+      POSTGRES_DB: orders
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U api -d orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  migrate:
+    image: orders-api:${RELEASE:?Set RELEASE}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://api:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/orders
+    command: ["npm", "run", "migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build: .
+    image: orders-api:${RELEASE:?Set RELEASE}
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://api:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/orders
+    ports:
+      - "127.0.0.1:8080:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    stop_grace_period: 30s
+volumes:
+  orders-data:
+
+The host binds only the API's example port; PostgreSQL has no published host port. Keep the existing database credential when reusing the named volume. Do not commit the local secret file or run docker compose down --volumes as routine cleanup.
+
+Verified course plan date: 2026-11-03

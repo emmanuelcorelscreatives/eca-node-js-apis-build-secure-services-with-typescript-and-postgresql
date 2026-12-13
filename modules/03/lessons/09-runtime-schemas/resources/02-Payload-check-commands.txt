@@ -1,0 +1,39 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 9: Runtime schemas
+Resource: Payload check commands
+Purpose: Run the exercise and compare valid and invalid request bodies.
+
+In the existing Node.js service project, install Zod:
+npm install zod
+
+Run the exercise file with tsx in one terminal:
+npx tsx src/validation-demo.ts
+
+If tsx is not already installed in this project, install it as a development dependency first:
+npm install -D tsx
+
+In a second macOS or Linux shell, send these requests. The -i option includes HTTP response headers.
+
+Valid draft; inspect the trimmed sku in the returned order:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[{"sku":"  NOTEBOOK  ","quantity":2}]}'
+
+Wrong type for quantity:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[{"sku":"NOTEBOOK","quantity":"2"}]}'
+
+Missing customerId:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '{"items":[{"sku":"NOTEBOOK","quantity":2}]}'
+
+Unexpected item field:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[{"sku":"NOTEBOOK","quantity":2,"unitPrice":1}]}'
+
+Wrong top-level shape:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '[{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[{"sku":"NOTEBOOK","quantity":2}]}]'
+
+Empty items:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[]}'
+
+Quantity zero:
+curl -i -X POST http://127.0.0.1:3001/orders/validate -H 'Content-Type: application/json' --data '{"customerId":"550e8400-e29b-41d4-a716-446655440000","items":[{"sku":"NOTEBOOK","quantity":0}]}'
+
+The quoted curl commands use POSIX-shell quoting. On Windows, send the same JSON objects with a PowerShell HTTP command; the schema and route code are unchanged.
+
+Verified course plan date: 2026-11-03

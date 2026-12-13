@@ -1,0 +1,37 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 48: Guided build: Capstone API handover
+Resource: Capstone handover document templates
+Purpose: Provide fillable, mutually consistent handover, evidence, decision, and operations documents.
+
+Create these files in the service repository; replace every bracketed field with a checked value or mark it pending.
+
+File: docs/HANDOVER.md
+# Order API handover
+Release reference: [release or submission record]
+Submitted commit: See the external submission record.
+Start here: application source [actual path]; package manifest package.json; committed lockfile package-lock.json; contract openapi.yaml; integration tests [actual path]; decisions docs/DECISIONS.md; operations docs/OPERATIONS.md; stage evidence docs/STAGE-EVIDENCE.md.
+Prerequisites: Node.js [version checked]; PostgreSQL [version checked]; [other actual prerequisites].
+Required settings: [setting name] — [purpose] — [approved source of value]. Document names and formats, never live secrets.
+Setup against an isolated database: obtain approved configuration; npm ci; npm run db:migrate; npm run build; npm run test:integration. Replace script names if package.json differs.
+Primary workflow: [path to create-and-read integration test]; matching contract operations [actual references in openapi.yaml]; non-production manual smoke procedure [actual runbook location].
+Checks: [command] — [commit tested] — [environment identifier] — [time] — [retained report location] — [observed outcome or pending].
+Known limits: [scope of evidence, including external dependencies or load checks where relevant].
+Maintenance: contract changes → openapi.yaml and relevant integration tests; persistence changes → migrations and transaction tests; authorization changes → denial tests; configuration or rollout changes → docs/OPERATIONS.md.
+
+File: docs/STAGE-EVIDENCE.md
+| Stage | Artifact | Check or retained record | Status |
+| 1 Foundations | [startup/config artifact] | [check] | [observed/pending] |
+| 2 Contracts | openapi.yaml; [validation test path] | [check] | [observed/pending] |
+| 3 Persistence | [migration path]; [transaction test path] | [check] | [observed/pending] |
+| 4 Authentication | [ownership test path] | [check] | [observed/pending] |
+| 5 Reliable handling | [duplicate/dependency test paths] | [check] | [observed/pending] |
+| 6 Testing | [suite and security-review record] | [check] | [observed/pending] |
+| 7 Operations | docs/OPERATIONS.md; [rollout evidence] | [check] | [observed/pending] |
+| 8 Capstone | docs/HANDOVER.md; docs/DECISIONS.md; [release record] | [check completed for this submission] | [observed/pending] |
+
+File: docs/DECISIONS.md
+For each existing decision, record: decision; reason; implementation path; test path; consequence of changing it. Cover ownership, repeated create requests, competing updates, and the order-and-item transaction. Do not infer a policy from a passing happy-path test.
+
+File: docs/OPERATIONS.md
+Version and artifact: [actual reference]. Configuration source and access owner: [approved location and role, no value]. Preconditions: [database and identity dependencies]. Deploy order: [artifact check] → [migration command and required role] → [pre-promotion checks] → [promotion] → [health/readiness and authorized smoke checks]. Observation: [where to find safe request-correlated logs]. Stop condition: [specific failed check]. Recovery: [authorized decision-maker]; [verified backup/restore procedure reference]; [forward-fix criteria]; [post-recovery verification]. Record: deployed commit, commands, time, outcome, and incident reference.
+
+Verified course plan date: 2026-11-03

@@ -1,0 +1,56 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 31: Challenge and review: Reliable request handling
+Resource: Order replay evidence commands
+Purpose: Run sequential and near-simultaneous replays while retaining responses and owner-scoped database counts.
+
+Use Bash in a development environment. Supply DATABASE_URL, OWNER_ID for the authenticated test account, and ACCESS_TOKEN through your usual secret-safe setup. Prepare replay-order.json with a valid, previously accepted create-order body containing an item present in development data. Do not put a token in that file. The commands assume POST http://localhost:3000/orders, JSON responses with an id field, and an orders table with owner_id and idempotency_key; adapt those names to your existing service.
+
+KEY=review-order-31-a
+cat > replay-count.sql <<'SQL'
+SELECT count(*) AS orders_for_key
+FROM orders
+WHERE owner_id = :'owner_id'::uuid
+  AND idempotency_key = :'key';
+SQL
+psql "$DATABASE_URL" -v owner_id="$OWNER_ID" -v key="$KEY" -f replay-count.sql | tee replay-before.txt
+
+curl -sS -X POST 'http://localhost:3000/orders' \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $KEY" \
+  --data-binary @replay-order.json \
+  -D replay-first.headers -o replay-first.json \
+  -w '%{http_code}\n' | tee replay-first.status
+psql "$DATABASE_URL" -v owner_id="$OWNER_ID" -v key="$KEY" -f replay-count.sql | tee replay-after-first.txt
+
+curl -sS -X POST 'http://localhost:3000/orders' \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $KEY" \
+  --data-binary @replay-order.json \
+  -D replay-second.headers -o replay-second.json \
+  -w '%{http_code}\n' | tee replay-second.status
+psql "$DATABASE_URL" -v owner_id="$OWNER_ID" -v key="$KEY" -f replay-count.sql | tee replay-after-second.txt
+node -e 'for (const f of ["replay-first.json", "replay-second.json"]) { const r = require("./" + f); console.log(f, r.id); }'
+
+For a separate-create check, change KEY to an unused value and send replay-order.json once. For a changed-content check, copy replay-order.json to replay-changed.json, change one meaningful field while keeping the request valid, restore the original KEY, and send replay-changed.json. Record its status and recount the original key. Do not overwrite the first two response files.
+
+For the overlapping-request check, use another unused key:
+KEY=review-order-31-c
+psql "$DATABASE_URL" -v owner_id="$OWNER_ID" -v key="$KEY" -f replay-count.sql | tee parallel-before.txt
+for n in 1 2; do
+  curl -sS -X POST 'http://localhost:3000/orders' \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: $KEY" \
+    --data-binary @replay-order.json \
+    -D "parallel-$n.headers" -o "parallel-$n.json" \
+    -w '%{http_code}\n' > "parallel-$n.status" &
+done
+wait
+cat parallel-1.status parallel-2.status
+node -e 'for (const f of ["parallel-1.json", "parallel-2.json"]) { const r = require("./" + f); console.log(f, r.id); }'
+psql "$DATABASE_URL" -v owner_id="$OWNER_ID" -v key="$KEY" -f replay-count.sql | tee parallel-after.txt
+
+Review the actual statuses, identifiers, and counts. Treat a missing or invalid response as an investigation, not a pass. Keep request bodies, statuses, response files, and count files; exclude ACCESS_TOKEN and other credential secrets.
+
+Verified course plan date: 2026-11-03

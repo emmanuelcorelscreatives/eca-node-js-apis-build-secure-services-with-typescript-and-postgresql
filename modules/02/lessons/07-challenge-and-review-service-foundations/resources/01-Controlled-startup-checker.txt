@@ -1,0 +1,64 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 7: Challenge and review: Service foundations
+Resource: Controlled startup checker
+Purpose: Run two missing-setting cases without using real credentials or printing captured startup output.
+
+For the worked example, save this as scripts/check-startup.mjs. The project must have tsx installed, src/server.ts must be its one-shot entry point, and that entry point must read the supplied Node environment file without independently loading a separate .env file. If your starter differs, adapt the child-process arguments before running it.
+
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const canary = 'demo-marker-not-a-secret-7c4a';
+const directory = mkdtempSync(join(tmpdir(), 'config-check-'));
+const cases = [
+  {
+    missing: 'DATABASE_URL',
+    contents: `PORT=3100\nDIAGNOSTIC_CANARY=${canary}\n`,
+  },
+  {
+    missing: 'PORT',
+    contents: `DATABASE_URL=postgresql://demo:${canary}@127.0.0.1:5432/sample\n`,
+  },
+];
+
+// Pass only launch-related operating-system variables to the child.
+const childEnv = {};
+for (const name of [
+  'PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP',
+  'HOME', 'USERPROFILE', 'APPDATA',
+]) {
+  if (process.env[name] !== undefined) childEnv[name] = process.env[name];
+}
+
+let allPassed = true;
+try {
+  for (const [index, testCase] of cases.entries()) {
+    const file = join(directory, `case-${index}.env`);
+    writeFileSync(file, testCase.contents, { mode: 0o600 });
+    const result = spawnSync(
+      process.execPath,
+      [`--env-file=${file}`, '--import=tsx', 'src/server.ts'],
+      { env: childEnv, encoding: 'utf8', timeout: 5000 },
+    );
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+    const expected = `Missing required configuration: ${testCase.missing}`;
+    const named = output.includes(expected);
+    const leaked = output.includes(canary);
+    const passed = result.status === 1 && named && !leaked && !result.error;
+    allPassed &&= passed;
+    console.log(
+      `${testCase.missing}: exit=${result.status ?? 'none'} ` +
+      `named=${named} canary=${leaked} pass=${passed}`,
+    );
+  }
+} finally {
+  rmSync(directory, { recursive: true, force: true });
+}
+process.exitCode = allPassed ? 0 : 1;
+
+Run: node scripts/check-startup.mjs
+After correcting the service, retain a value-free result: node scripts/check-startup.mjs > docs/config-startup-check.txt
+The checker prints only its summary. Do not add a print of the captured output.
+
+Verified course plan date: 2026-11-03

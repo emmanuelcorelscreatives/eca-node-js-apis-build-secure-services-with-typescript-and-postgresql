@@ -1,0 +1,19 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 48: Guided build: Capstone API handover
+Resource: Submission and consistency checklist
+Purpose: Check the handover against the repository and retain a version-matched submission record.
+
+□ Inspect package.json with npm run and transcribe only scripts that exist. npm run without a script name lists available scripts. ([docs.npmjs.com](https://docs.npmjs.com/cli/v9/commands/npm-run-script/?v=true&utm_source=openai))
+□ Confirm the committed npm lockfile matches package.json; npm ci rejects a mismatch rather than updating the lockfile. ([docs.npmjs.com](https://docs.npmjs.com/cli/commands/npm-ci/?utm_source=openai))
+□ Compare documented paths, requests, responses, and authentication with the tests and openapi.yaml; OpenAPI describes paths, operations, security requirements, and responses. ([spec.openapis.org](https://spec.openapis.org/oas/v3.1.1.html?utm_source=openai))
+□ Confirm the reviewer fixture exists: exact file, allowed SKU, mapped owner,
+  request shape and replay policy. A fixture JSON file does not create identities,
+  seed catalog rows or provide a native integration environment.
+□ Mark each stage with an observed receipt or NOT RUN plus the missing gate.
+  A fresh workspace controlled by the author is not second-developer validation.
+□ Use an isolated PostgreSQL database for migration and integration checks; retain actual command outcomes, not anticipated results.
+□ Remove tokens, passwords, database connection strings, and sensitive personal data from logs and submitted evidence. ([cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html?utm_source=openai))
+□ Review git status --short for changed and untracked files, and git diff --check for whitespace problems before committing. Git status distinguishes working-tree changes from staged changes. ([git-scm.com](https://git-scm.com/docs/git-status?utm_source=openai))
+□ After the final commit, capture its actual identifier with git rev-parse HEAD. ([git-scm.com](https://git-scm.com/docs/git-rev-parse?utm_source=openai))
+□ Store outside that commit: submitted commit [actual identifier]; test run [actual reference]; environment [non-secret identifier]; time [actual time]; result [observed result]. Recheck if a tracked file changes afterward.
+
+Verified course plan date: 2026-11-03

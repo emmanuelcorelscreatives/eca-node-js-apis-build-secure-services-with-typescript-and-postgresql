@@ -1,0 +1,7 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 43: Challenge and review: Operations and delivery
+Resource: Technical reference notes
+Purpose: Source grounding for the exercise’s operational command behavior.
+
+Compose waits for a dependency marked service_healthy to pass its health check. ([docs.docker.com](https://docs.docker.com/reference/compose-file/services/?utm_source=openai)) A Compose one-off run can override an environment variable with -e and skip dependencies with --no-deps. ([docs.docker.com](https://docs.docker.com/reference/cli/docker/compose/run?utm_source=openai)) Compose stop sends a termination signal and forcibly stops a container after its timeout if it has not exited. ([docs.docker.com](https://docs.docker.com/compose/support-and-feedback/faq/?utm_source=openai)) Node.js server.close stops accepting new HTTP connections while allowing active requests to finish. ([nodejs.org](https://nodejs.org/api/http.html?utm_source=openai)) PostgreSQL psql with ON_ERROR_STOP and -1 stops on an SQL error and rolls back the single transaction. ([postgresql.org](https://www.postgresql.org/docs/18/app-psql.html?utm_source=openai)) The PostgreSQL 18 container’s data volume is mounted at /var/lib/postgresql. ([github.com](https://github.com/docker-library/docs/blob/master/postgres/content.md?plain=1&utm_source=openai))
+
+Verified course plan date: 2026-11-03

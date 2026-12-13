@@ -1,0 +1,18 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 17: Transactions
+Resource: Order transaction review checklist
+Purpose: A concise check that the complete order write has one valid commit path and one valid rollback path.
+
+[ ] The repository obtains one client with pool.connect.
+[ ] BEGIN runs on the borrowed client before the order insert.
+[ ] The order insert uses client.query and parameter values.
+[ ] Every item insert uses the same client.query method.
+[ ] Every item receives the inserted parent order identifier.
+[ ] COMMIT appears after the complete item loop.
+[ ] The repository returns success only after COMMIT succeeds.
+[ ] The catch block awaits ROLLBACK before rethrowing.
+[ ] The finally block releases the client.
+[ ] No transaction statement or participating insert uses pool.query.
+[ ] A successful two-item demonstration adds one order and two items.
+[ ] A controlled item constraint failure adds zero orders and zero items.
+
+Verified course plan date: 2026-11-03

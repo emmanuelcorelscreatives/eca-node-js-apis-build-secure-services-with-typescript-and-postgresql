@@ -1,0 +1,27 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 26: Idempotency
+Resource: Retry demonstration commands and checks
+Purpose: Exercise replay, changed-content conflict, and a genuinely new creation against the running service.
+
+# Supply a real authenticated token and a valid order JSON body from your service.
+# Do not print the token or put it into a committed file.
+# Example shell variables assumed already populated: TOKEN, BODY.
+KEY=$(node -e "console.log(require('node:crypto').randomUUID())")
+curl -sS -i -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" -H "Content-Type: application/json" --data "$BODY" http://localhost:3000/orders
+curl -sS -i -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" -H "Content-Type: application/json" --data "$BODY" http://localhost:3000/orders
+
+# Check the two captured 201 responses have the same order ID.
+# With the same KEY, replace BODY with another VALID order body that changes an item quantity;
+# send the same curl command and check for 409 and no additional order.
+# Restore the original BODY, then make a new intended order:
+KEY=$(node -e "console.log(require('node:crypto').randomUUID())")
+curl -sS -i -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" -H "Content-Type: application/json" --data "$BODY" http://localhost:3000/orders
+
+# Inspect the record using the authenticated actor ID and the particular key tested:
+# SELECT request_hash, response_status, response_body
+# FROM order_create_requests WHERE actor_id = $1 AND idem_key = $2;
+# Also check the actual orders table for the IDs returned by the requests.
+# For an overlapping-request integration test, hold the first create callback after
+# the claim insert, start a second request with the same actor/key/body, release
+# the first, and assert one create callback invocation and matching returned IDs.
+
+Verified course plan date: 2026-11-03

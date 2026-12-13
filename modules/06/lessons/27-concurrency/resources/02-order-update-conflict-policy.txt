@@ -1,0 +1,54 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 27: Concurrency
+Resource: order-update-conflict-policy.txt
+Purpose: Provide the repository query and handler outcomes to apply to the existing protected order update endpoint.
+
+Policy: An order update must provide the version previously read by the client. Accept the update only when that version still matches. Increment the version in the accepted write. A stale update changes nothing and yields HTTP 409.
+
+Migration statement, to be placed in the project's next versioned migration:
+ALTER TABLE orders ADD COLUMN version integer NOT NULL DEFAULT 1;
+
+Include version in order reads and successful update responses. Validate expectedVersion as a positive integer using the service's existing request validation. Apply the same version rule to every write that changes the order state represented by this version.
+
+TypeScript repository function using the existing node-postgres pool:
+
+import type { Pool } from 'pg';
+
+type OrderStatusRow = { id: string; status: string; version: number };
+type UpdateOutcome =
+  | { kind: 'updated'; order: OrderStatusRow }
+  | { kind: 'missing' }
+  | { kind: 'conflict' };
+
+export async function updateOrderStatus(
+  pool: Pool,
+  input: {
+    id: string;
+    ownerId: string;
+    status: string;
+    expectedVersion: number;
+  },
+): Promise<UpdateOutcome> {
+  const result = await pool.query<OrderStatusRow>(
+    `UPDATE orders
+     SET status = $1, version = version + 1
+     WHERE id = $2 AND owner_id = $3 AND version = $4
+     RETURNING id, status, version`,
+    [input.status, input.id, input.ownerId, input.expectedVersion],
+  );
+
+  if (result.rows[0]) {
+    return { kind: 'updated', order: result.rows[0] };
+  }
+
+  const accessible = await pool.query(
+    'SELECT 1 FROM orders WHERE id = $1 AND owner_id = $2',
+    [input.id, input.ownerId],
+  );
+  return accessible.rows.length === 0
+    ? { kind: 'missing' }
+    : { kind: 'conflict' };
+}
+
+In the existing protected update handler, pass its authenticated owner ID, validated status, and validated expectedVersion to updateOrderStatus. Map updated to HTTP 200 with outcome.order; missing to the existing HTTP 404 response; and conflict to HTTP 409 with { error: 'ORDER_VERSION_CONFLICT', message: 'Fetch the order and try again.' }. Allow database query errors to reach the service's existing error handler rather than turning them into conflicts. Use the actual orders column types and existing endpoint response shape when integrating this function.
+
+Verified course plan date: 2026-11-03

@@ -1,0 +1,223 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 29: Dependency timeouts
+Resource: Dependency timeout implementation
+Purpose: Provides the complete boundary, error, route, wiring, and stalled-dependency demonstration code used in the lesson.
+
+FILE: src/dependencies/dependency-errors.ts
+
+export class DependencyTimeoutError extends Error {
+  constructor(public readonly dependency: string) {
+    super(`${dependency} timed out`);
+    this.name = 'DependencyTimeoutError';
+  }
+}
+
+export class DependencyUnavailableError extends Error {
+  constructor(public readonly dependency: string) {
+    super(`${dependency} is unavailable`);
+    this.name = 'DependencyUnavailableError';
+  }
+}
+
+
+FILE: src/shipping/shipping-quote-client.ts
+
+import { z } from 'zod';
+
+export const ShippingQuoteRequestSchema = z.object({
+  postalCode: z.string().min(1),
+  totalWeightGrams: z.number().int().positive(),
+});
+
+export const ShippingQuoteSchema = z.object({
+  amountCents: z.number().int().nonnegative(),
+  currency: z.literal('USD'),
+});
+
+export type ShippingQuoteRequest = z.infer<
+  typeof ShippingQuoteRequestSchema
+>;
+
+export type ShippingQuote = z.infer<typeof ShippingQuoteSchema>;
+
+export interface ShippingQuoteClient {
+  getQuote(input: ShippingQuoteRequest): Promise<ShippingQuote>;
+}
+
+
+FILE: src/shipping/http-shipping-quote-client.ts
+
+import {
+  DependencyTimeoutError,
+  DependencyUnavailableError,
+} from '../dependencies/dependency-errors.js';
+import {
+  ShippingQuoteSchema,
+  type ShippingQuote,
+  type ShippingQuoteClient,
+  type ShippingQuoteRequest,
+} from './shipping-quote-client.js';
+
+export class HttpShippingQuoteClient implements ShippingQuoteClient {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly timeoutMs: number,
+  ) {}
+
+  async getQuote(input: ShippingQuoteRequest): Promise<ShippingQuote> {
+    const signal = AbortSignal.timeout(this.timeoutMs);
+
+    try {
+      const response = await fetch(new URL('/quotes', this.baseUrl), {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(input),
+        signal,
+      });
+
+      if (!response.ok) {
+        throw new DependencyUnavailableError('shipping-service');
+      }
+
+      const parsed = ShippingQuoteSchema.safeParse(await response.json());
+
+      if (!parsed.success) {
+        throw new DependencyUnavailableError('shipping-service');
+      }
+
+      return parsed.data;
+    } catch (error) {
+      if (error instanceof DependencyUnavailableError) {
+        throw error;
+      }
+
+      if (signal.aborted) {
+        throw new DependencyTimeoutError('shipping-service');
+      }
+
+      throw new DependencyUnavailableError('shipping-service');
+    }
+  }
+}
+
+
+FILE: src/shipping/shipping-routes.ts
+
+import type { FastifyInstance } from 'fastify';
+import {
+  DependencyTimeoutError,
+  DependencyUnavailableError,
+} from '../dependencies/dependency-errors.js';
+import {
+  ShippingQuoteRequestSchema,
+  type ShippingQuoteClient,
+} from './shipping-quote-client.js';
+
+export function registerShippingRoutes(
+  app: FastifyInstance,
+  shippingQuotes: ShippingQuoteClient,
+): void {
+  app.post('/shipping/quote', async (request, reply) => {
+    const input = ShippingQuoteRequestSchema.parse(request.body);
+
+    try {
+      const quote = await shippingQuotes.getQuote(input);
+
+      return reply.code(200).send({ data: quote });
+    } catch (error) {
+      if (error instanceof DependencyTimeoutError) {
+        return reply.code(504).send({
+          error: {
+            code: 'DEPENDENCY_TIMEOUT',
+            message: 'A required service did not respond in time.',
+          },
+        });
+      }
+
+      if (error instanceof DependencyUnavailableError) {
+        return reply.code(502).send({
+          error: {
+            code: 'DEPENDENCY_UNAVAILABLE',
+            message: 'A required service is unavailable.',
+          },
+        });
+      }
+
+      throw error;
+    }
+  });
+}
+
+
+FILE: src/app.ts
+
+import Fastify from 'fastify';
+import { config } from './config.js';
+import { HttpShippingQuoteClient } from './shipping/http-shipping-quote-client.js';
+import type { ShippingQuoteClient } from './shipping/shipping-quote-client.js';
+import { registerShippingRoutes } from './shipping/shipping-routes.js';
+
+export interface AppDependencies {
+  shippingQuotes: ShippingQuoteClient;
+}
+
+export function buildApp(
+  dependencies: Partial<AppDependencies> = {},
+) {
+  const app = Fastify({ logger: true });
+
+  const shippingQuotes =
+    dependencies.shippingQuotes ??
+    new HttpShippingQuoteClient(
+      config.shippingBaseUrl,
+      config.shippingTimeoutMs,
+    );
+
+  registerShippingRoutes(app, shippingQuotes);
+
+  return app;
+}
+
+Merge this wiring into the existing buildApp function so the project's other routes and existing error handling remain registered.
+
+
+FILE: demo/stalled-shipping-service.ts
+
+import { createServer } from 'node:http';
+
+const host = '127.0.0.1';
+const port = 4100;
+
+const server = createServer((request, response) => {
+  if (request.method === 'POST' && request.url === '/quotes') {
+    request.resume();
+    console.log(
+      'Received POST /quotes; intentionally leaving the response open.',
+    );
+    return;
+  }
+
+  response.writeHead(404, { 'content-type': 'application/json' });
+  response.end(JSON.stringify({ error: 'Not found' }));
+});
+
+server.listen(port, host, () => {
+  console.log(`Stalled shipping service listening on http://${host}:${port}`);
+});
+
+
+PACKAGE.JSON SCRIPT TO ADD:
+
+"demo:shipping-stall": "tsx demo/stalled-shipping-service.ts"
+
+
+LOCAL ENVIRONMENT VALUES:
+
+SHIPPING_BASE_URL=http://127.0.0.1:4100
+SHIPPING_TIMEOUT_MS=750
+
+Add these settings to the existing validated configuration object as shippingBaseUrl and shippingTimeoutMs. The timeout value must be parsed and validated as a positive integer.
+
+Verified course plan date: 2026-11-03

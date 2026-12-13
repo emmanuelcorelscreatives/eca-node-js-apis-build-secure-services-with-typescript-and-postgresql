@@ -1,0 +1,118 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 26: Idempotency
+Resource: Transactional create-and-replay function
+Purpose: Provide a concrete TypeScript implementation to connect to the existing authenticated, validated order route.
+
+// src/orders/createOrderIdempotently.ts
+import { createHash } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+
+// Match these fields to the service's validated create-order input and response.
+// Include EVERY validated field that changes the created order in fingerprint().
+export type OrderInput = {
+  customerId: string;
+  items: Array<{ productId: string; quantity: number }>;
+};
+export type OrderResponse = {
+  id: string;
+  customerId: string;
+  items: Array<{ productId: string; quantity: number }>;
+};
+export type CreateOrder = (
+  client: PoolClient,
+  input: OrderInput,
+  actorId: string
+) => Promise<OrderResponse>;
+
+type Stored = {
+  request_hash: string;
+  response_status: number | null;
+  response_body: OrderResponse | null;
+};
+
+export class IdempotencyInputError extends Error {}
+export class IdempotencyConflictError extends Error {}
+
+function fingerprint(input: OrderInput): string {
+  const canonical = {
+    customerId: input.customerId,
+    items: input.items.map(item => ({
+      productId: item.productId,
+      quantity: item.quantity
+    }))
+  };
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
+
+export async function createOrderIdempotently(
+  pool: Pool,
+  actorId: string,
+  key: string | undefined,
+  input: OrderInput,
+  createOrder: CreateOrder
+): Promise<{ status: 201; body: OrderResponse }> {
+  // This example's API contract accepts an unquoted UUID as its header value.
+  if (!key || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) {
+    throw new IdempotencyInputError('Invalid idempotency key');
+  }
+  const requestHash = fingerprint(input);
+  const client = await pool.connect();
+  let transactionOpen = false;
+  try {
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    transactionOpen = true;
+    const claim = await client.query<{ idem_key: string }>(
+      `INSERT INTO order_create_requests (actor_id, idem_key, request_hash)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (actor_id, idem_key) DO NOTHING
+       RETURNING idem_key`,
+      [actorId, key, requestHash]
+    );
+
+    if (claim.rowCount === 1) {
+      // The existing order writer must use this SAME client for order and item writes.
+      // It must not begin or commit its own transaction.
+      const body = await createOrder(client, input, actorId);
+      await client.query(
+        `UPDATE order_create_requests
+         SET response_status = $3, response_body = $4::jsonb
+         WHERE actor_id = $1 AND idem_key = $2`,
+        [actorId, key, 201, JSON.stringify(body)]
+      );
+      await client.query('COMMIT');
+      transactionOpen = false;
+      return { status: 201, body };
+    }
+
+    // A separate statement sees the committed winner under READ COMMITTED.
+    const saved = await client.query<Stored>(
+      `SELECT request_hash, response_status, response_body
+       FROM order_create_requests
+       WHERE actor_id = $1 AND idem_key = $2`,
+      [actorId, key]
+    );
+    if (saved.rowCount !== 1) {
+      throw new Error('Committed idempotency record not found');
+    }
+    const row = saved.rows[0];
+    if (row.request_hash !== requestHash) {
+      throw new IdempotencyConflictError('Key used for different order');
+    }
+    if (row.response_status !== 201 || row.response_body === null) {
+      throw new Error('Incomplete idempotency record');
+    }
+    await client.query('COMMIT');
+    transactionOpen = false;
+    return { status: 201, body: row.response_body };
+  } catch (error) {
+    if (transactionOpen) {
+      try { await client.query('ROLLBACK'); } catch { /* preserve original error */ }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+Route integration: authenticate first; run the existing order-payload validation and authorization checks; pass the authenticated actor ID, the Idempotency-Key header, and the validated OrderInput to this function. Pass the existing create-order writer adapted to accept the checked-out PoolClient. Send result.status and result.body only after the function returns. Map IdempotencyInputError to the existing non-revealing 400 response and IdempotencyConflictError to its 409 response. Map unexpected database errors through the service's existing safe failure handler. Never substitute pool.query for client.query inside the transaction.
+
+Verified course plan date: 2026-11-03

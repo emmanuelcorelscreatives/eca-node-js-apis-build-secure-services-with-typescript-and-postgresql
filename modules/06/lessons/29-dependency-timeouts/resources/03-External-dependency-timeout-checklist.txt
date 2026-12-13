@@ -1,0 +1,19 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 29: Dependency timeouts
+Resource: External dependency timeout checklist
+Purpose: Provides a compact review for each outbound service boundary.
+
+[ ] The application depends on an interface rather than constructing the external client inside the route.
+[ ] The timeout is configured outside the fetch call.
+[ ] The configured timeout is validated as a positive integer.
+[ ] The outbound fetch receives an AbortSignal.
+[ ] Fetch, status checking, and response body reading are inside the protected try block.
+[ ] A timeout becomes a specific application error.
+[ ] Immediate connection, response-status, parsing, and response-shape failures become a controlled availability error.
+[ ] The API returns a stable machine-readable error code.
+[ ] The API response does not include the dependency URL, raw network error, upstream response body, or stack trace.
+[ ] A stalled dependency produces 504 within the configured boundary.
+[ ] An immediately unavailable dependency produces the defined non-timeout response.
+[ ] The timeout leaves enough of the overall request budget for application work and response delivery.
+[ ] A retry has not been added automatically merely because a timeout exists.
+
+Verified course plan date: 2026-11-03

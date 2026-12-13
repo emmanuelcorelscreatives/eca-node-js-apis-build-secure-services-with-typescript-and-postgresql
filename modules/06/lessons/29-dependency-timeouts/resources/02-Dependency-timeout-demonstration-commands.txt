@@ -1,0 +1,43 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 29: Dependency timeouts
+Resource: Dependency timeout demonstration commands
+Purpose: Runs the stalled dependency, starts the API, and verifies timeout and immediate-unavailability responses.
+
+TERMINAL 1 — START THE STALLED DEPENDENCY
+
+npm run demo:shipping-stall
+
+Expected listening address:
+http://127.0.0.1:4100
+
+
+TERMINAL 2 — START THE API
+
+npm run dev
+
+Expected API address:
+http://127.0.0.1:3000
+
+
+TERMINAL 3 — REQUEST A SHIPPING QUOTE
+
+macOS, Linux, or a shell with curl:
+
+curl -i -X POST http://localhost:3000/shipping/quote -H 'content-type: application/json' -d '{"postalCode":"10001","totalWeightGrams":1800}'
+
+Windows PowerShell:
+
+curl.exe -i -X POST http://localhost:3000/shipping/quote -H "content-type: application/json" -d "{\"postalCode\":\"10001\",\"totalWeightGrams\":1800}"
+
+With the stalled dependency running, verify:
+
+HTTP status: 504 Gateway Timeout
+Error code: DEPENDENCY_TIMEOUT
+Message: A required service did not respond in time.
+
+Stop the stalled dependency with Ctrl+C and repeat the request. Verify:
+
+HTTP status: 502 Bad Gateway
+Error code: DEPENDENCY_UNAVAILABLE
+Message: A required service is unavailable.
+
+Verified course plan date: 2026-11-03

@@ -1,0 +1,134 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 30: Guided build: Reliable request handling
+Resource: Order reliability integration patch
+Purpose: Adapt the migration and service branches to the existing order schema, validator, authentication, repository, and public error types.
+
+Reference integration points; retain the existing order fields, item writer, response mapper, configuration validation, burst limiter, and update route.
+
+Versioned migration SQL:
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS idempotency_key text,
+  ADD COLUMN IF NOT EXISTS request_hash text;
+
+CREATE UNIQUE INDEX IF NOT EXISTS orders_owner_key_uq
+  ON orders (owner_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+
+Create-service outline for an Express/TypeScript/node-postgres project:
+
+import { createHash, randomUUID } from 'node:crypto';
+import type { Pool } from 'pg';
+
+type Item = { sku: string; quantity: number };
+type Input = { items: Item[] }; // Use the existing validated input type.
+type Outcome = { orderId: string; replayed: boolean };
+
+const keyPattern = /^[A-Za-z0-9._-]{1,128}$/;
+const fingerprint = (input: Input) =>
+  createHash('sha256')
+    .update(JSON.stringify({
+      items: input.items.map(({ sku, quantity }) => ({ sku, quantity }))
+    }))
+    .digest('hex');
+
+// Provide these from the existing application:
+// availabilityUrl: validated configuration supplied by the route caller
+// insertItems(client, orderId, input.items): Promise<void>
+// publicError(status, code): Error handled by the existing JSON error middleware.
+
+async function createOrder(
+  pool: Pool,
+  ownerId: string,
+  key: string | undefined,
+  input: Input,
+  availabilityUrl: string
+): Promise<Outcome> {
+  if (!key || !keyPattern.test(key)) {
+    throw publicError(400, 'INVALID_IDEMPOTENCY_KEY');
+  }
+  const hash = fingerprint(input);
+  const old = await pool.query<{ id: string; request_hash: string }>(
+    'SELECT id, request_hash FROM orders WHERE owner_id = $1 AND idempotency_key = $2',
+    [ownerId, key]
+  );
+  if (old.rows[0]) {
+    if (old.rows[0].request_hash !== hash) {
+      throw publicError(409, 'IDEMPOTENCY_CONFLICT');
+    }
+    return { orderId: old.rows[0].id, replayed: true };
+  }
+
+  const available = await checkAvailability(input.items, availabilityUrl);
+  if (!available) throw publicError(409, 'ORDER_UNAVAILABLE');
+
+  const client = await pool.connect();
+  let inTransaction = false;
+  try {
+    await client.query('BEGIN');
+    inTransaction = true;
+    const orderId = randomUUID();
+    // Add all other required orders columns from the existing schema here.
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO orders (id, owner_id, idempotency_key, request_hash)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (owner_id, idempotency_key)
+         WHERE idempotency_key IS NOT NULL
+       DO NOTHING
+       RETURNING id`,
+      [orderId, ownerId, key, hash]
+    );
+    if (inserted.rows[0]) {
+      await insertItems(client, orderId, input.items);
+      await client.query('COMMIT');
+      inTransaction = false;
+      return { orderId, replayed: false };
+    }
+    // This is a new statement after the competing insert has resolved.
+    const winner = await client.query<{ id: string; request_hash: string }>(
+      'SELECT id, request_hash FROM orders WHERE owner_id = $1 AND idempotency_key = $2',
+      [ownerId, key]
+    );
+    if (!winner.rows[0]) throw new Error('Idempotency winner not found');
+    if (winner.rows[0].request_hash !== hash) {
+      throw publicError(409, 'IDEMPOTENCY_CONFLICT');
+    }
+    await client.query('COMMIT');
+    inTransaction = false;
+    return { orderId: winner.rows[0].id, replayed: true };
+  } catch (error) {
+    if (inTransaction) await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+External boundary, using the already validated availability URL from configuration:
+
+async function checkAvailability(
+  items: Item[],
+  availabilityUrl: string
+): Promise<boolean> {
+  try {
+    const response = await fetch(new URL('/check', availabilityUrl), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ items }),
+      signal: AbortSignal.timeout(2000)
+    });
+    if (!response.ok) throw new Error('Unexpected dependency status');
+    const data: unknown = await response.json();
+    if (
+      typeof data !== 'object' || data === null ||
+      !('available' in data) || typeof data.available !== 'boolean'
+    ) throw new Error('Unexpected dependency response');
+    return data.available;
+  } catch {
+    throw publicError(503, 'AVAILABILITY_UNAVAILABLE');
+  }
+}
+
+Pass the validated availability URL to createOrder so it can pass it to checkAvailability without hard-coding an internal URL. In the POST /orders handler, take ownerId from authenticated server state, take input from the existing validator, and read req.get('Idempotency-Key'). Call createOrder; fetch the order through the existing owner-scoped response mapper; respond with status 201 if replayed is false and 200 if true. This is a different stage contract from lesson 26: 200 marks a replay here, while lesson 26 replays the saved 201 response. Use a single policy in your service and change tests and docs together. The stage-30 walkthrough uses an items-only body; if your validator requires customerId, supply an authorized fixture ID consistently, include it in the canonical fingerprint, and persist it as part of the same transaction. Do the same for any other validated field that changes the logical order. Otherwise a changed field could be mistaken for an identical retry. Retain the existing public JSON error middleware, including its mapping of 400, 409, 429, and 503. Retain the existing conflict handling on update routes.
+
+The unique index and ON CONFLICT provide the database-level decision between competing inserts. ([postgresql.org](https://www.postgresql.org/docs/18/sql-insert.html?utm_source=openai)) A node-postgres transaction must use one acquired client for every statement. ([node-postgres.com](https://node-postgres.com/features/transactions?utm_source=openai)) Node.js provides AbortSignal.timeout for a bounded fetch. ([nodejs.org](https://nodejs.org/download/release/latest-v24.x/docs/api/globals.html?utm_source=openai)) Express 5 forwards rejected async route promises to error-handling middleware. ([expressjs.com](https://expressjs.com/en/5x/guide/error-handling/?utm_source=openai)) The express-rate-limit package supports a route limiter and a store choice; preserve the store and policy selected for this service. ([github.com](https://github.com/express-rate-limit/express-rate-limit/blob/main/readme.md?utm_source=openai))
+
+Verified course plan date: 2026-11-03

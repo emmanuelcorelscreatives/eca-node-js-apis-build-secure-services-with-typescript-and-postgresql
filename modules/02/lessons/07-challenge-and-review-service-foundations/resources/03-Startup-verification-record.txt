@@ -1,0 +1,16 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 7: Challenge and review: Service foundations
+Resource: Startup verification record
+Purpose: Keep observable results and the normal-startup sanity check without retaining configuration values.
+
+Save the checker's actual summary as docs/config-startup-check.txt. Add these lines after you run the checks; fill them from observation rather than copying raw startup output.
+
+One-shot check command: node scripts/check-startup.mjs
+Missing DATABASE_URL: [paste actual checker summary line]
+Missing PORT: [paste actual checker summary line]
+Normal development command: [command already documented in this project]
+Normal startup with required settings present: [succeeded or failed]
+Source files corrected, if needed: [file names]
+
+For each missing-setting case, the target summary is exit=1, named=true, canary=false, pass=true. Never add a real setting value, the invented marker’s value, or raw child-process output to the record.
+
+Verified course plan date: 2026-11-03

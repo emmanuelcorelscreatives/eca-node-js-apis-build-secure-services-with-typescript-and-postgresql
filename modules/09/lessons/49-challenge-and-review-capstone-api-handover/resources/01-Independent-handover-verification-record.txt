@@ -1,0 +1,38 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 49: Challenge and review: Capstone API handover
+Resource: Independent handover verification record
+Purpose: Give a second developer a safe, repeatable place to compare the handover's claims with observed deployment and failure-check results.
+
+Copy this worksheet into a reviewer-controlled record. Fill observed fields only after running the step. Never include credentials, personal payloads, or unsanitized logs.
+
+Reviewed commit: __________
+Reviewer: __________
+Review date: __________
+Isolated environment and database: __________
+Handover version or location: __________
+
+For each row, record: documented step and exact command; expected status or behavior from the handover; actual status or behavior; PASS, GAP, or NOT RUN; and a safe reproduction note.
+
+1. Fresh checkout: working-tree state and reviewed commit.
+2. Prerequisites: required tools, access path, and nonproduction configuration available without undocumented help.
+3. Installation and build: commands, exit results, and any missing artifacts.
+4. Database startup and migrations: clean-database result and documented repeat or existing-database result.
+5. Service startup: command, process behavior, health response, and readiness response.
+6. Primary workflow: authenticated order creation and owner read; record only a non-sensitive identifier if needed.
+7. Database outage: isolated database stopped; readiness and documented dependency-failure observations; no sensitive error detail.
+8. Database recovery: same isolated database restarted without deleting/replacing its volume (not backup restore); readiness and ordinary read rechecked.
+9. Duplicate request: identical identity, key, and body sent twice; both responses and the documented persisted-order check compared with policy.
+10. Denied access: valid second identity attempts the documented cross-user read and change; owner read confirms unchanged order.
+
+Reviewer independence: record who followed the handover from a separate
+checkout without author-only tools/settings. Newly supplied instructions or
+fixtures are a gap until the reviewer verifies the corrected revision. A local
+companion review can populate only its applicable rows, not this native deploy
+gate. Preserve original evidence; do not substitute historical checks.
+
+Gap register: For each gap, record the affected step, what the reviewer observed, whether the handover, missing deliverable, contract, or service needs correction, the responsible person, and the follow-up commit. Rerun affected steps against that commit. Preserve unresolved limitations with their impact and follow-up.
+
+Final decision for the reviewed commit: PASS / GAPS REMAIN / NOT COMPLETED
+Reviewer evidence location: __________
+Known limitations: __________
+
+Verified course plan date: 2026-11-03

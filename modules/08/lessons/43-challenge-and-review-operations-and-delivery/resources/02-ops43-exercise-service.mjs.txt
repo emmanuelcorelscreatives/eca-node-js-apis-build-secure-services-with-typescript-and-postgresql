@@ -1,0 +1,50 @@
+Node.js APIs: Build Secure Services with TypeScript and PostgreSQL — Lesson 43: Challenge and review: Operations and delivery
+Resource: ops43/exercise/service.mjs
+Purpose: Small runnable lifecycle target; its failure mode is controlled by exercise settings.
+
+import { createServer } from 'node:http';
+
+if (!process.env.REQUIRED_SETTING) {
+  console.error(JSON.stringify({ event: 'startup_failed', reason: 'missing_required_setting', setting: 'REQUIRED_SETTING' }));
+  process.exit(1);
+}
+
+const server = createServer((request, response) => {
+  if (request.url === '/health') {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ status: 'ok' }));
+    return;
+  }
+  if (request.url === '/slow') {
+    console.log(JSON.stringify({ event: 'slow_started' }));
+    setTimeout(() => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ status: 'finished' }));
+    }, 20000);
+    return;
+  }
+  response.writeHead(404).end();
+});
+
+server.listen(3000, '0.0.0.0', () => {
+  console.log(JSON.stringify({ event: 'startup_ready' }));
+});
+
+process.on('SIGTERM', () => {
+  console.log(JSON.stringify({ event: 'shutdown_started' }));
+  if (process.env.STOP_MODE === 'hang') {
+    console.error(JSON.stringify({ event: 'shutdown_stalled' }));
+    return;
+  }
+  server.close((error) => {
+    if (error) {
+      console.error(JSON.stringify({ event: 'shutdown_failed' }));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(JSON.stringify({ event: 'shutdown_complete' }));
+  });
+});
+
+
+Verified course plan date: 2026-11-03
